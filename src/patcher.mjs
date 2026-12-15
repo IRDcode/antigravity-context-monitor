@@ -7,10 +7,45 @@ import { execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import * as asar from '@electron/asar';
+import {
+    disableAutoPatchSetup,
+    enableAutoPatchSetup,
+    getLogPath,
+    getRegistryPath,
+    isLogonTaskInstalled,
+    readModsRegistry,
+    readVersionLocks,
+    registerModInRegistry,
+    unregisterModFromRegistry
+} from './autopatch.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const require = createRequire(import.meta.url);
+
+export const MOD_NAME = 'antigravity-context-monitor';
+export const MOD_ORDER = 20;
+
+function readSelfPackageVersion() {
+    try {
+        const pkg = JSON.parse(fs.readFileSync(path.resolve(__dirname, '..', 'package.json'), 'utf8'));
+        return typeof pkg.version === 'string' ? pkg.version : '2.0.0';
+    } catch {
+        return '2.0.0';
+    }
+}
+
+function getSelfModInfo() {
+    return {
+        name: MOD_NAME,
+        patcherPath: __filename,
+        repatcherPath: path.join(__dirname, 'post-update-repatch.mjs'),
+        silentLaunchPath: path.join(__dirname, 'silent-launch.mjs'),
+        nodePath: process.execPath,
+        version: readSelfPackageVersion(),
+        order: MOD_ORDER
+    };
+}
 
 export const PATCH_MARKER = '/* ANTIGRAVITY CONTEXT MONITOR v2.0 */';
 export const PATCH_END = '/* END ANTIGRAVITY CONTEXT MONITOR */';
@@ -127,7 +162,7 @@ function wrapFsError(err, action, targetPath) {
         return new PatchError('PERMISSION_DENIED', `Permission denied while attempting to ${action}: ${targetPath}`, {
             causeText: 'The installation directory requires elevated privileges.',
             fix: process.platform === 'win32'
-                ? 'Right-click Launch-Antigravity-Context.bat (or PowerShell) and choose "Run as administrator".'
+                ? 'Right-click Launch-All-Antigravity-Mods.bat (or PowerShell) and choose "Run as administrator".'
                 : 'Run the command with sufficient permissions for the installation folder.',
             details: { path: targetPath, sysCode: code }
         });
@@ -641,7 +676,7 @@ function assertValidAsarTarget(asarPath) {
     }
 }
 
-export function patchAsar(asarPath, { ifNeeded = false, syncSidecar = true, homeDir = os.homedir() } = {}) {
+export function patchAsar(asarPath, { ifNeeded = false, syncSidecar = true, homeDir = os.homedir(), forceRegistry = false } = {}) {
     assertValidAsarTarget(asarPath);
 
     const status = getPatchStatus(asarPath);
@@ -659,6 +694,7 @@ export function patchAsar(asarPath, { ifNeeded = false, syncSidecar = true, home
     }
     if (ifNeeded && status.state === 'patched') {
         const sidecar = syncSidecar ? installSidecarPlugin({ homeDir }) : null;
+        registerModInRegistry(getSelfModInfo(), { asarPath, homeDir, forceRegistry });
         return {
             changed: false,
             status: 'already_patched',
@@ -671,7 +707,7 @@ export function patchAsar(asarPath, { ifNeeded = false, syncSidecar = true, home
     if (status.running) {
         throw new PatchError('ANTIGRAVITY_RUNNING', 'Antigravity.exe is currently running and holding app.asar open.', {
             causeText: 'Windows locks open ASAR files while the Electron app or its System Tray process is running.',
-            fix: 'Quit Antigravity completely (check System Tray) or launch via Launch-Antigravity-Context.bat.',
+            fix: 'Quit Antigravity completely (check System Tray) or launch via Launch-All-Antigravity-Mods.bat.',
             exitCode: 2
         });
     }
@@ -746,6 +782,9 @@ export function patchAsar(asarPath, { ifNeeded = false, syncSidecar = true, home
     }
 
     const tmpPath = `${asarPath}.tmp-${process.pid}`;
+    const preWriteSnapshotPath = `${asarPath}.prewrite-${process.pid}`;
+    let hasPreWriteSnapshot = false;
+    let keepPreWriteSnapshot = false;
     try {
         rebuildAsarWithOverrides(asarPath, tmpPath, {
             [UTILS_REL_PATH]: Buffer.from(injectedUtils, 'utf8')
@@ -763,25 +802,47 @@ export function patchAsar(asarPath, { ifNeeded = false, syncSidecar = true, home
         }
 
         try {
+            fs.copyFileSync(asarPath, preWriteSnapshotPath);
+            hasPreWriteSnapshot = true;
+        } catch (snapErr) {
+            throw wrapFsError(snapErr, 'create pre-write snapshot of app.asar', preWriteSnapshotPath);
+        }
+
+        try {
             fs.copyFileSync(tmpPath, asarPath);
             asar.uncache(asarPath);
         } catch (writeErr) {
             let rolledBack = false;
-            if (!hasSiblingMod && inspectBackup(backupPath).state === 'clean') {
+            let rollbackSource = '';
+            if (hasPreWriteSnapshot && fs.existsSync(preWriteSnapshotPath)) {
+                try {
+                    fs.copyFileSync(preWriteSnapshotPath, asarPath);
+                    asar.uncache(asarPath);
+                    rolledBack = true;
+                    rollbackSource = 'pre-write snapshot';
+                } catch {}
+            }
+            if (!rolledBack && !hasSiblingMod && inspectBackup(backupPath).state === 'clean') {
                 try {
                     fs.copyFileSync(backupPath, asarPath);
                     asar.uncache(asarPath);
                     rolledBack = true;
+                    rollbackSource = 'clean backup';
                 } catch {}
             }
             const wrapped = wrapFsError(writeErr, 'write patched app.asar', asarPath);
-            if (!rolledBack && !hasSiblingMod) {
-                wrapped.fix = `CRITICAL: Partial write occurred. Manually copy "${backupPath}" over "${asarPath}".`;
+            if (!rolledBack) {
+                keepPreWriteSnapshot = hasPreWriteSnapshot && fs.existsSync(preWriteSnapshotPath);
+                const manualSource = keepPreWriteSnapshot ? preWriteSnapshotPath : backupPath;
+                wrapped.fix = `CRITICAL: Partial write occurred and automatic rollback failed. Manually copy "${manualSource}" over "${asarPath}", or reinstall Antigravity Desktop.`;
+            } else {
+                wrapped.causeText = `${wrapped.causeText} Automatic rollback restored app.asar from ${rollbackSource}${hasSiblingMod ? ' (sibling mod preserved)' : ''}.`;
             }
             throw wrapped;
         }
 
         const sidecar = syncSidecar ? installSidecarPlugin({ homeDir }) : null;
+        registerModInRegistry(getSelfModInfo(), { asarPath, homeDir, forceRegistry });
         return {
             changed: true,
             status: 'patched',
@@ -799,10 +860,14 @@ export function patchAsar(asarPath, { ifNeeded = false, syncSidecar = true, home
     } finally {
         asar.uncache(tmpPath);
         fs.rmSync(tmpPath, { force: true });
+        if (!keepPreWriteSnapshot) {
+            asar.uncache(preWriteSnapshotPath);
+            fs.rmSync(preWriteSnapshotPath, { force: true });
+        }
     }
 }
 
-export function restoreAsar(asarPath, { strictBackup = false, removeSidecar = true, homeDir = os.homedir() } = {}) {
+export function restoreAsar(asarPath, { strictBackup = false, removeSidecar = true, homeDir = os.homedir(), forceRegistry = false } = {}) {
     assertValidAsarTarget(asarPath);
 
     if (isAntigravityRunningForAsar(asarPath)) {
@@ -825,6 +890,7 @@ export function restoreAsar(asarPath, { strictBackup = false, removeSidecar = tr
         if (!hasSiblingRtl && backupInfo.exists && backupInfo.state === 'patched') {
             fs.rmSync(backupPath, { force: true });
         }
+        unregisterModFromRegistry(MOD_NAME, { asarPath, homeDir, forceRegistry });
         return {
             restored: false,
             mode: 'already_original',
@@ -857,6 +923,7 @@ export function restoreAsar(asarPath, { strictBackup = false, removeSidecar = tr
             }
             fs.copyFileSync(tmpPath, asarPath);
             asar.uncache(asarPath);
+            unregisterModFromRegistry(MOD_NAME, { asarPath, homeDir, forceRegistry });
             return {
                 restored: true,
                 mode: 'strip_preserve_sibling',
@@ -886,6 +953,7 @@ export function restoreAsar(asarPath, { strictBackup = false, removeSidecar = tr
                 });
             }
             fs.unlinkSync(backupPath);
+            unregisterModFromRegistry(MOD_NAME, { asarPath, homeDir, forceRegistry });
             return { restored: true, mode: 'exact_backup', asarPath, sha256: restoredHash, sidecar: sidecarResult };
         } catch (err) {
             throw wrapFsError(err, 'restore from app.asar.bak', asarPath);
@@ -910,6 +978,7 @@ export function restoreAsar(asarPath, { strictBackup = false, removeSidecar = tr
                 fs.copyFileSync(tmpPath, asarPath);
                 asar.uncache(asarPath);
                 if (backupInfo.exists) fs.rmSync(backupPath, { force: true });
+                unregisterModFromRegistry(MOD_NAME, { asarPath, homeDir, forceRegistry });
                 return { restored: true, mode: 'strip_fallback', asarPath, sidecar: sidecarResult };
             } catch (err) {
                 throw wrapFsError(err, 'rebuild unpatched app.asar', asarPath);
@@ -1015,6 +1084,7 @@ export function runDoctor(asarPath) {
 
 export function parseCliArgs(argv) {
     const cmd = argv[0] && !argv[0].startsWith('-') ? argv[0] : 'status';
+    const subCmd = argv[1] && !argv[1].startsWith('-') ? argv[1] : 'status';
     let customPath = null;
     let convId = null;
     let modelOverride = 'auto';
@@ -1053,11 +1123,13 @@ export function parseCliArgs(argv) {
 
     return {
         cmd,
+        subCmd,
         convId,
         modelOverride,
         modelOverrideExplicit,
         ifNeeded: argv.includes('--if-needed'),
         strictBackup: argv.includes('--strict-backup'),
+        withLogonTask: argv.includes('--with-logon-task'),
         json: argv.includes('--json'),
         asarPath: resolveAsarTarget(customPath)
     };
@@ -1112,9 +1184,48 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(__filename
                     : null,
                 recentConversations: recent
             };
+        } else if (opts.cmd === 'autopatch') {
+            if (opts.subCmd === 'register') {
+                assertValidAsarTarget(opts.asarPath);
+                const reg = registerModInRegistry(getSelfModInfo(), { asarPath: opts.asarPath });
+                result = {
+                    registered: true,
+                    mod: MOD_NAME,
+                    version: readSelfPackageVersion(),
+                    registryPath: getRegistryPath(),
+                    registeredMods: Object.keys((reg || readModsRegistry()).mods)
+                };
+            } else if (opts.subCmd === 'enable') {
+                assertValidAsarTarget(opts.asarPath);
+                registerModInRegistry(getSelfModInfo(), { asarPath: opts.asarPath });
+                result = enableAutoPatchSetup({
+                    asarPath: opts.asarPath,
+                    nodePath: process.execPath,
+                    silentLaunchPath: path.join(__dirname, 'silent-launch.mjs'),
+                    withLogonTask: opts.withLogonTask
+                });
+            } else if (opts.subCmd === 'disable') {
+                result = disableAutoPatchSetup({ asarPath: opts.asarPath || '' });
+            } else if (opts.subCmd === 'status') {
+                const reg = readModsRegistry();
+                result = {
+                    registryPath: getRegistryPath(),
+                    logPath: getLogPath(),
+                    shortcutsEnabled: reg.shortcutsEnabled,
+                    shortcutPaths: reg.shortcutPaths,
+                    logonTaskInstalled: isLogonTaskInstalled(),
+                    registeredMods: Object.keys(reg.mods),
+                    locksCount: Object.keys(readVersionLocks().entries).length,
+                    registry: reg
+                };
+            } else {
+                throw new PatchError('INVALID_COMMAND', `Unknown autopatch action: ${opts.subCmd}`, {
+                    fix: 'Use one of: `autopatch status` | `autopatch register` | `autopatch enable [--with-logon-task]` | `autopatch disable`'
+                });
+            }
         } else {
             throw new PatchError('INVALID_COMMAND', `Unknown command: ${opts.cmd}`, {
-                fix: 'Use one of: `status` | `doctor` | `patch [--if-needed]` | `restore [--strict-backup]` | `sync` | `analyze [--conv <id>] [--model <id>]`'
+                fix: 'Use one of: `status` | `doctor` | `patch [--if-needed]` | `restore [--strict-backup]` | `sync` | `analyze [--conv <id>] [--model <id>]` | `autopatch <status|enable|disable>`'
             });
         }
 

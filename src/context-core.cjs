@@ -657,6 +657,8 @@
         const snapshots = [];
 
         let totalSteps = 0;
+        let nonEmptyLines = 0;
+        let parseErrors = 0;
         let userInputCount = 0;
         let plannerSteps = 0;
         let firstStepIndex = null;
@@ -735,13 +737,18 @@
         for (const rawLine of lines) {
             const trimmed = rawLine.trim();
             if (!trimmed) continue;
+            nonEmptyLines++;
             let step;
             try {
                 step = JSON.parse(trimmed);
             } catch {
+                parseErrors++;
                 continue;
             }
-            if (!step || typeof step !== 'object') continue;
+            if (!step || typeof step !== 'object' || Array.isArray(step)) {
+                parseErrors++;
+                continue;
+            }
 
             const hasStepIdx = typeof step.step_index === 'number' && Number.isFinite(step.step_index);
             if (hasStepIdx) {
@@ -1131,8 +1138,16 @@
 
         const categories = reconcileCategories(weights, pendingFirstResponse ? estimatedPendingPromptTokens : activeTokens);
 
+        const transcriptStatus = nonEmptyLines === 0
+            ? 'empty'
+            : (totalSteps === 0 ? 'corrupt' : 'ok');
+
         const result = {
-            title: title || 'Untitled Session',
+            title: transcriptStatus === 'ok' ? (title || 'Untitled Session') : '',
+            transcriptStatus,
+            validTranscript: transcriptStatus === 'ok',
+            nonEmptyLines,
+            parseErrors,
             startedAt,
             updatedAt,
             totalSteps,
@@ -1203,7 +1218,9 @@
         const os = deps.os || require('node:os');
 
         function findBrainDir(customRoot) {
-            if (customRoot && fs.existsSync(customRoot)) return customRoot;
+            if (typeof customRoot === 'string' && customRoot.trim()) {
+                return customRoot;
+            }
             const home = os.homedir();
             const candidates = [
                 path.join(home, '.gemini', 'antigravity', 'brain'),
@@ -1443,14 +1460,20 @@
             }
         }
 
-        function analyzeConversationDir(convId, opts = {}) {
+        function analyzeConversationDirWithStatus(convId, opts = {}) {
             const brainDir = findBrainDir(opts.brainDir);
             const tp = getTranscriptPath(brainDir, convId);
             if (!tp || !fs.existsSync(tp)) {
-                return null;
+                return { status: 'missing', analysis: null, error: '' };
             }
-            const stat = fs.statSync(tp);
-            const raw = fs.readFileSync(tp, 'utf8');
+            let stat;
+            let raw;
+            try {
+                stat = fs.statSync(tp);
+                raw = fs.readFileSync(tp, 'utf8');
+            } catch {
+                return { status: 'corrupt', analysis: null, error: 'Transcript file could not be read.' };
+            }
             const ratios = readMcpAndSkillsBaselineRatio(brainDir);
             const globalFallback = opts.globalFallbackModel || detectLatestGlobalModel(brainDir);
             const customModels = opts.customModels || null;
@@ -1474,6 +1497,13 @@
                 customModels,
                 observedCompactionLimit: observedHistoryLimit
             });
+
+            if (analysis.transcriptStatus === 'empty') {
+                return { status: 'empty', analysis: null, error: '' };
+            }
+            if (analysis.transcriptStatus === 'corrupt' || analysis.totalSteps === 0) {
+                return { status: 'corrupt', analysis: null, error: 'Transcript file is corrupt (no valid JSONL steps).' };
+            }
 
             const visited = new Set([convId]);
             let offloadedTokens = 0;
@@ -1504,7 +1534,11 @@
                 offloadedTokens
             };
             full.compactSummary = buildCompactSummary(full);
-            return full;
+            return { status: 'ok', analysis: full, error: '' };
+        }
+
+        function analyzeConversationDir(convId, opts = {}) {
+            return analyzeConversationDirWithStatus(convId, opts).analysis;
         }
 
         function listRecentConversations(opts = {}) {
@@ -1560,6 +1594,7 @@
                         summaryCache.set(c.conversationId, summary);
                     }
                     const s = summary.parsed;
+                    if (!s || s.transcriptStatus !== 'ok' || s.totalSteps === 0) continue;
                     results.push({
                         conversationId: c.conversationId,
                         title: s.title,
@@ -1644,37 +1679,38 @@
             let resolvedBy = 'none';
             let targetConversationId = '';
             let analysis = null;
+            let error = '';
+
+            function applyDirLookup(convId, okSource, emptySource) {
+                const res = analyzeConversationDirWithStatus(convId, analyzeOpts);
+                if (res.status === 'ok' && res.analysis) {
+                    analysis = res.analysis;
+                    resolvedBy = okSource;
+                    sessionState = analysis.pendingFirstResponse ? 'pending' : 'active';
+                } else if (res.status === 'corrupt') {
+                    analysis = null;
+                    resolvedBy = 'error';
+                    sessionState = 'error';
+                    error = res.error || 'Transcript file is corrupt (no valid JSONL steps).';
+                } else {
+                    analysis = null;
+                    resolvedBy = emptySource;
+                    sessionState = 'empty_new';
+                }
+            }
 
             if (reqId) {
                 targetConversationId = reqId;
-                analysis = analyzeConversationDir(reqId, analyzeOpts);
-                resolvedBy = 'manual';
-                sessionState = analysis ? (analysis.pendingFirstResponse ? 'pending' : 'active') : 'empty_new';
+                applyDirLookup(reqId, 'manual', 'manual');
             } else if (manualId) {
                 targetConversationId = manualId;
-                analysis = analyzeConversationDir(manualId, analyzeOpts);
-                resolvedBy = 'manual';
-                sessionState = analysis ? (analysis.pendingFirstResponse ? 'pending' : 'active') : 'empty_new';
+                applyDirLookup(manualId, 'manual', 'manual');
             } else if (renId) {
                 targetConversationId = renId;
-                analysis = analyzeConversationDir(renId, analyzeOpts);
-                if (analysis) {
-                    resolvedBy = 'renderer';
-                    sessionState = analysis.pendingFirstResponse ? 'pending' : 'active';
-                } else {
-                    resolvedBy = 'empty_new';
-                    sessionState = 'empty_new';
-                }
+                applyDirLookup(renId, 'renderer', 'empty_new');
             } else if (hstId) {
                 targetConversationId = hstId;
-                analysis = analyzeConversationDir(hstId, analyzeOpts);
-                if (analysis) {
-                    resolvedBy = 'host';
-                    sessionState = analysis.pendingFirstResponse ? 'pending' : 'active';
-                } else {
-                    resolvedBy = 'empty_new';
-                    sessionState = 'empty_new';
-                }
+                applyDirLookup(hstId, 'host', 'empty_new');
             } else if (params.isNewSessionUi === true) {
                 resolvedBy = 'empty_new';
                 sessionState = 'empty_new';
@@ -1682,15 +1718,27 @@
                 analysis = null;
             } else if (recent.length > 0) {
                 targetConversationId = recent[0].conversationId;
-                analysis = analyzeConversationDir(targetConversationId, analyzeOpts);
-                resolvedBy = analysis ? 'latest_activity' : 'none';
-                sessionState = analysis ? (analysis.pendingFirstResponse ? 'pending' : 'active') : 'no_sessions';
+                applyDirLookup(targetConversationId, 'latest_activity', 'none');
+                if (sessionState === 'empty_new') sessionState = 'no_sessions';
+            } else {
+                const rawFiles = listTranscriptFilesSorted(brainDir, 5);
+                for (const item of rawFiles) {
+                    const res = analyzeConversationDirWithStatus(item.id, analyzeOpts);
+                    if (res.status === 'corrupt') {
+                        targetConversationId = item.id;
+                        sessionState = 'error';
+                        resolvedBy = 'error';
+                        error = res.error || 'Transcript file is corrupt (no valid JSONL steps).';
+                        break;
+                    }
+                }
             }
 
             return {
                 config: cfg,
                 sessionState,
                 resolvedBy,
+                error: error || null,
                 targetConversationId,
                 hostConversationId: hstId,
                 defaultModel,

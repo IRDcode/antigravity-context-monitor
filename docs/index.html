@@ -5,14 +5,14 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Antigravity Context Monitor v2.0 — Real-Time Session Context Window &amp; Compaction Guard</title>
   <meta name="description" content="Real-time session Context Window Monitor v2.0 for Google Antigravity Desktop: CHECKPOINT auto-compaction guard, 36+ models with auto-discovery, 7-category token breakdown, accessible combobox, and native Light/Dark Sidecar UI.">
-  <meta name="keywords" content="Antigravity Context Monitor, Google Antigravity context window, Antigravity v2.34.0, Antigravity compaction guard, Antigravity token counter, Gemini 4 Neon context monitor, Claude 5.5 200k context limit, Antigravity Sidecar extension">
+  <meta name="keywords" content="Antigravity Context Monitor, Google Antigravity context window, Antigravity v2.40.0, Antigravity compaction guard, Antigravity token counter, Gemini 4 Neon context monitor, Claude 5.5 200k context limit, Antigravity Sidecar extension">
   <link rel="canonical" href="https://irdcode.github.io/antigravity-context-monitor/">
   <link rel="alternate" hreflang="en" href="https://irdcode.github.io/antigravity-context-monitor/">
   <link rel="alternate" hreflang="x-default" href="https://irdcode.github.io/antigravity-context-monitor/">
 
   <meta property="og:type" content="website">
   <meta property="og:title" content="Antigravity Context Monitor v2.0 — Live Context Window &amp; Compaction Telemetry">
-  <meta property="og:description" content="Offline, account-safe Context Window Monitor v2.0 for Google Antigravity Desktop (v2.34.0): exact PLANNER_RESPONSE token counts, CHECKPOINT compaction guard, 36+ models + auto-discovery, Light/Dark sync, and Sidecar UI.">
+  <meta property="og:description" content="Offline, account-safe Context Window Monitor v2.0 for Google Antigravity Desktop (v2.40.0): exact PLANNER_RESPONSE token counts, CHECKPOINT compaction guard, 36+ models + auto-discovery, Light/Dark sync, and Sidecar UI.">
   <meta property="og:url" content="https://irdcode.github.io/antigravity-context-monitor/">
   <meta name="twitter:card" content="summary">
   <meta name="theme-color" content="#050505">
@@ -69,7 +69,7 @@
             "name": "Which models and Antigravity Desktop versions are supported?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "Verified on Google Antigravity Desktop v2.34.0 with backwards-compatible multi-anchor hooks for v2.32.x-v2.33.x. Includes 36 built-in models (GPT-OSS 120B/20B at 128k, Claude Opus/Sonnet 5.5 at 200k plus dynamic 1M/840k, Gemini 4 Neon/Carbon/Hydrogen/Argon, Gemini 3.x, and Orchestrator modes at 1M), automatic discovery of future models from transcripts and UI, and inline custom ceiling overrides."
+              "text": "Live-verified on Google Antigravity Desktop v2.40.0 with backwards-compatible multi-anchor hooks for v2.32.x-v2.40.0. Includes 36 built-in models (GPT-OSS 120B/20B at 128k, Claude Opus/Sonnet 5.5 at 200k plus dynamic 1M/840k, Gemini 4 Neon/Carbon/Hydrogen/Argon, Gemini 3.x, and Orchestrator modes at 1M), automatic discovery of future models from transcripts and UI, and inline custom ceiling overrides."
             }
           }
         ]
@@ -335,16 +335,16 @@
             <p>Tracks genuine <code>CHECKPOINT</code> compactions (ignoring Browser Checkpoints), separates <code>step_index</code> retry <code>Rewinds</code>, adapts to observed compaction limits, and alerts at your configurable <code>30–95%</code> threshold.</p>
           </article>
           <article class="card">
-            <h3>Accessible Combobox &amp; Native Light/Dark Sync</h3>
-            <p>Unified UI kit shared by the <code>Alt+C</code> Titlebar drawer and official Sidecar pane: searchable ARIA combobox (zero OS <code>&lt;select&gt;</code> glitches), host Light/Dark luminance sync, and clean <code>empty_new</code> ready state.</p>
+            <h3>Accessible Combobox, Cold-Start Loading &amp; Theme Sync</h3>
+            <p>Unified UI kit shared by the <code>Alt+C</code> Titlebar drawer and official Sidecar pane: searchable ARIA combobox, host Light/Dark luminance sync, cold-start <code>Ctx —</code> loading state instead of a false zero, login-screen hiding, single-drawer mutual exclusion, and outside-click or <code>Escape</code> close.</p>
           </article>
           <article class="card">
             <h3>7-Category Breakdown &amp; Subagent Isolation</h3>
             <p>Reconciles 100% of live <code>PLANNER_RESPONSE</code> tokens across System, MCP, Skills, Files, Terminal, Chat, and Reasoning, while tracking prompt cache hit rate, misses, and child <code>invoke_subagent</code> offload.</p>
           </article>
           <article class="card">
-            <h3>100% Passive, v2.34.0 Multi-Anchor &amp; Account-Safe</h3>
-            <p>Zero network calls, strict <code>^https?://127\.0\.0\.1:\d+</code> origin lock, sanitized custom model settings, <code>SHA-256</code> auto-upgrade, and byte-identical <code>.bak</code> restore.</p>
+            <h3>100% Passive, v2.40.0 Verified &amp; Standalone/Sibling Launchers</h3>
+            <p>Zero network calls, strict <code>127.0.0.1</code> origin lock, sanitized settings, <code>SHA-256</code> auto-upgrade, update hook + background repatcher (optional silent shortcuts / <code>AtLogon</code> task off by default via <code>Enable-AutoPatch.bat</code>), and 6 standalone sibling-aware Windows launcher files.</p>
           </article>
         </div>
         <pre>npm install --omit=dev
@@ -370,14 +370,14 @@ npm run restore                # Revert cleanly to stock Antigravity Desktop</pr
         </div>
         <div class="faq-item">
           <h3>Which models and Antigravity Desktop versions are supported?</h3>
-          <p>Verified on Google Antigravity Desktop <code>v2.34.0</code> with backwards-compatible multi-anchor hooks for <code>v2.32.x</code>–<code>v2.33.x</code>. Includes <code>36</code> built-in models across GPT-OSS (<code>128k</code>), Claude 5.5 (<code>200k</code> + dynamic <code>1M</code>/<code>840k</code>), Gemini 4 Neon/Carbon/Hydrogen/Argon, Gemini 3.x, and Orchestrator (<code>1M</code>), plus automatic discovery of future models and inline custom ceiling overrides.</p>
+          <p>Live-verified on Google Antigravity Desktop <code>v2.40.0</code> with backwards-compatible multi-anchor hooks for <code>v2.32.x</code>–<code>v2.40.0</code>. Includes <code>36</code> built-in models across GPT-OSS (<code>128k</code>), Claude 5.5 (<code>200k</code> + dynamic <code>1M</code>/<code>840k</code>), Gemini 4 Neon/Carbon/Hydrogen/Argon, Gemini 3.x, and Orchestrator (<code>1M</code>), plus automatic discovery of future models and inline custom ceiling overrides.</p>
         </div>
       </section>
     </main>
 
     <footer>
       <span>MIT License · Built by <a href="https://github.com/IRDcode">IRDcode</a></span>
-      <span>v2.0.0 · Verified on Google Antigravity Desktop v2.34.0</span>
+      <span>v2.0.0 · Live-verified on Google Antigravity Desktop v2.40.0</span>
     </footer>
   </div>
 </body>

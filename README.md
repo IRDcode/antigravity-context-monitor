@@ -22,12 +22,13 @@ Under the hood, Antigravity still logs exact model billing/usage counts per turn
 
 ## What's New in v2.0.0
 
-- **Google Antigravity Desktop `v2.34.0` Multi-Anchor Patcher:** Supports `loadHubWindowUrl` (`v2.34.0+`) alongside legacy `void win.loadURL` / `await win.loadURL` hooks, embeds a `SHA-256` payload fingerprint for automatic `--if-needed` upgrades, and guards target attachment with a `WeakSet`.
+- **Google Antigravity Desktop `v2.34.0+` Multi-Anchor Patcher (Live-Verified on `v2.40.0`):** Supports `loadHubWindowUrl` (`v2.34.0+`) alongside legacy `void win.loadURL` / `await win.loadURL` hooks, embeds a `SHA-256` payload fingerprint for automatic `--if-needed` upgrades, and guards target attachment with a `WeakSet`.
 - **Auto-Compaction (`CHECKPOINT`) Guard & Rewind Separation:** Accurately distinguishes true Antigravity compaction checkpoints (`# Resuming from a compaction` / `{{ CHECKPOINT }}`) from `# Browser Session Checkpoint` and `step_index` rewind/retry rollbacks, exposing separate `Compacts` (with expandable pre→post history) and `Rewinds` counters alongside adaptive compaction thresholds (`~500k` on `1M`, `840k` on `claude-1m_840k`, `85%` on `200k`/`128k`) and a configurable `compactWarnPct` slider (`30–95%`).
 - **36 Built-In Models + Evergreen Auto-Discovery + Custom Ceilings:** Expanded built-in catalog covering Gemini 4 Neon/Carbon/Hydrogen/Argon, Claude Opus/Sonnet 5.5 (incl. `Max` and dynamic `1M`/`840k`), Gemini 3.x, GPT-OSS 120B/20B, and Orchestrator modes — plus automatic discovery of new models from transcripts and DOM, and an inline `Settings` editor for per-model custom ceilings.
 - **Unified Shared UI Kit with Accessible Custom Combobox:** Replaces all native `<select>` popups (eliminating Windows Electron white dropdown glitches) with a searchable, keyboard-navigable ARIA combobox (`role="combobox"`) that never collapses during background polling, with a clean single-column 380px Titlebar drawer.
 - **Native Light & Dark Theme Sync:** Mirrors Antigravity's live `--background` luminance and host CSS tokens automatically across both Titlebar and Sidecar surfaces, with color-independent monochrome hatch patterns and `prefers-reduced-motion` support.
-- **Clean New Session (`empty_new`) & SPA Route Sync:** Displays `0 / <tier> · Ready` on fresh chats without falling back to stale previous sessions, tracks `pendingFirstResponse` (`~<est>`) before the first model reply, and automatically releases manual session pins on tab navigation.
+- **Clean Cold-Start Loading, New Session (`empty_new`) & SPA Route Sync:** Shows a loading state (`Ctx —` / `Syncing…`) on cold start while connecting to transcript telemetry instead of flashing a false zero, displays `0 / <tier> · Ready` on genuine fresh chats without falling back to stale previous sessions, tracks `pendingFirstResponse` (`~<est>`) before the first model reply, and automatically releases manual session pins on tab navigation.
+- **Auth-Screen Hiding & Drawer Coordination:** Hides automatically on the login screen (while staying mounted for password fields inside authenticated settings dialogs), opens only one drawer at a time when paired with `antigravity-persian-rtl`, and closes cleanly on outside click or `Escape`.
 
 ---
 
@@ -74,7 +75,7 @@ Future models are automatically discovered from session transcripts and the live
 
 ## Requirements
 
-- **Google Antigravity Desktop** (verified on **Antigravity Desktop `v2.34.0`**, backwards-compatible with `v2.32.x`–`v2.33.x`, Windows 10/11 x64; CLI resolves standard macOS & Linux paths)
+- **Google Antigravity Desktop** (live-verified on **Antigravity Desktop `v2.40.0`**, backwards-compatible with `v2.32.x`–`v2.40.0`, Windows 10/11 x64; CLI resolves standard macOS & Linux paths)
 - **Node.js `>= 20.0.0`** (`winget install OpenJS.NodeJS.LTS` or [nodejs.org](https://nodejs.org/))
 - First run installs the single dependency (`@electron/asar`) automatically if missing; runtime monitoring is **100% offline**.
 
@@ -83,22 +84,28 @@ Future models are automatically discovered from session transcripts and the live
 ## Quick Start (Windows)
 
 1. Clone or download the latest release to a permanent folder (for example `C:\Tools\antigravity-context-monitor`).
-2. Double-click **`Launch-Antigravity-Context.bat`**:
-   - Installs `@electron/asar` once if missing.
+2. Double-click **`Launch-All-Antigravity-Mods.bat`**:
+   - Installs `@electron/asar` once if missing (and verifies Node.js `>= 20`).
    - Backs up untouched `app.asar` to `app.asar.bak`.
    - Applies or upgrades the titlebar meter (`Alt+C`), syncs the Sidecar plugin to `~/.gemini/config/plugins/context-monitor`, and starts `Antigravity.exe`.
    - Re-running after official Antigravity updates or monitor upgrades automatically re-applies via `SHA-256` payload checks (`--if-needed`).
+   - **Auto-Patch Hook & Optional Fallbacks:** Patching registers the mod and embeds an Electron update hook (`before-quit-for-update` / `will-quit`) plus detached background repatcher (`src/post-update-repatch.mjs`) to re-apply mods after Antigravity updates (the next live NSIS update cycle remains the final end-to-end field verification). Optional Windows fallback layers (silent launcher shortcuts and an `AtLogon` scheduled task) are **off by default** and enabled only via `Enable-AutoPatch.bat`.
+   - **Standalone vs. Sibling Mode:** Works completely standalone from a fresh clone with no external parent-folder wrapper needed. If the companion **`antigravity-persian-rtl`** (`antigravity-rtl`) repository is placed beside this folder, all 6 launcher files below automatically discover it and operate on both mods in registry order (RTL first, then Context Monitor) so neither mod is left stale.
 3. Inside Antigravity:
-   - Press **`Alt+C`** (`⌥C` on macOS) or click the live meter pill in the top bar.
+   - Press **`Alt+C`** (`⌥C` on macOS) or click the live meter pill in the top bar; click outside or press **`Escape`** to close.
+   - When paired with `antigravity-persian-rtl`, only one drawer stays open at a time; use **`Alt+R`** (`⌥R`) for the RTL drawer and **`Alt+Shift+R`** (`⌥⇧R`) to toggle RTL instantly.
    - To dock the full-height Sidecar panel: open **Customizations → Installed**, enable **Context Monitor**, and choose **⋮ → Extensions → Context Window** inside any conversation.
 
-### Included Windows Batch Tools
+### Included Windows Launcher Files (6 Files)
 
 | File | Purpose |
 | :--- | :--- |
-| `Launch-Antigravity-Context.bat` | Checks ASAR state & payload hash, applies/upgrades patch + Sidecar sync if needed, and starts `Antigravity.exe` |
-| `Diagnose-Antigravity-Context.bat` | Non-destructive health check (`doctor`) covering Node, `app.asar`, anchor match, payload SHA-256, Sidecar sync, `.bak` backup, and locks |
-| `Restore-Antigravity-Context.bat` | Cleanly removes Context Monitor (byte-identical `.bak` SHA-256 restore, or self-healing strip fallback) |
+| `Launch-All-Antigravity-Mods.bat` | Checks Node `>= 20` & `@electron/asar`, discovers this mod (and any sibling mod beside it), verifies ASAR state & payload hash, applies/upgrades patch(es) + Sidecar sync in registry order, and starts `Antigravity.exe` |
+| `Diagnose-All-Antigravity-Mods.bat` | Non-destructive health check (`doctor`) for this mod (and any sibling beside it) covering Node, `app.asar`, anchor match, payload SHA-256, Sidecar sync, `.bak` backup, and locks |
+| `Restore-All-Antigravity-Mods.bat` | Cleanly removes this mod (and any sibling beside it, in reverse order) via byte-identical `.bak` SHA-256 restore or self-healing strip fallback |
+| `Enable-AutoPatch.bat` | Checks Node `>= 20` & `@electron/asar`, registers all discovered mod(s), and enables the optional silent-shortcut fallback layer (plus optional `AtLogon` task with `--with-logon-task`; both are off by default) |
+| `Disable-AutoPatch.bat` | Disables the optional Auto-Patch silent shortcuts and `AtLogon` task, restoring standard Antigravity shortcuts |
+| `launch-all-antigravity-mods.ps1` | Shared PowerShell engine invoked by all 5 `.bat` launchers above (standalone and sibling-aware; no parent-folder suite required) |
 
 ---
 
@@ -112,6 +119,9 @@ node src/patcher.mjs patch --if-needed
 npm run sync                   # Sync src/context-core.cjs and Sidecar files without touching app.asar
 npm run analyze -- --json      # Inspect active/recent session context breakdown in CLI
 npm run status                 # Inspect patch, payload hash, Sidecar, and backup state
+node src/patcher.mjs autopatch status
+node src/patcher.mjs autopatch enable   # Enable optional silent-shortcut fallback (+ --with-logon-task)
+node src/patcher.mjs autopatch disable  # Disable optional silent shortcuts and logon task
 npm run restore                # Revert cleanly to stock Antigravity Desktop
 ```
 
@@ -124,7 +134,7 @@ Supported flags: `--path "<file_or_dir>"`, `--json`, `--if-needed` (`patch`), `-
 | Security Control | Implementation |
 | :--- | :--- |
 | **Account-Safe Passive Read** | Reads local `transcript.jsonl` files strictly read-only; never hooks API requests, auth headers, tokens, or prompts |
-| **Origin Allowlist** | Both `dom-ready` injection and `console-message` handlers strictly enforce `^https?://127\.0\.0\.1:\d+` |
+| **Origin Allowlist** | Both `dom-ready` injection and `console-message` handlers parse URLs via `new URL(...)` and strictly enforce `http:`/`https:`, empty credentials, and `hostname === '127.0.0.1'` |
 | **Config Sanitization** | Writes to `~/.antigravity-context-monitor.json` sanitize `modelOverride`, `selectedConvId`, `compactWarnPct` (`30..95`), `showInTitlebar`, and `customModels` (rejecting prototype-pollution keys and unsafe IDs) |
 | **Zero Network Calls** | Zero `fetch`, zero remote endpoints, zero `shell.openExternal` inside injected code |
 | **Scope & ASAR Safety** | Isolates `context-core.cjs` inside a local closure so outer `dist/utils.js` `module.exports` stays intact; guards listener attachment with a `WeakSet`; verifies syntax in `node:vm` before packing and preserves `app.asar.unpacked` |
@@ -138,8 +148,8 @@ Supported flags: `--path "<file_or_dir>"`, `--json`, `--if-needed` (`patch`), `-
 | `ANTIGRAVITY_RUNNING` / `FILE_LOCKED` / `ANTIGRAVITY_STILL_RUNNING` | `Antigravity.exe` or its System Tray process holds `app.asar` open | Quit Antigravity completely (check System Tray / Task Manager) and re-run |
 | `NODE_NOT_FOUND` / `NODE_TOO_OLD` | Node.js is missing from `PATH` or older than `20.0.0` | Install Node.js LTS (`winget install OpenJS.NodeJS.LTS` or [nodejs.org](https://nodejs.org/)) |
 | `ASAR_NOT_FOUND` / `EXE_NOT_FOUND` | Non-standard Antigravity install path | Pass `-AsarPath "C:\path\to\resources\app.asar"` or `--path "<path>"` |
-| `ANCHOR_NOT_FOUND` | Future Antigravity update altered the `loadHubWindowUrl` / `loadURL` hooks in `dist/utils.js` | Original `app.asar` was **not** modified; run `Diagnose-Antigravity-Context.bat` and open a Compatibility issue |
-| `CORRUPT_ASAR` / `NO_BACKUP` | Damaged archive or missing `.bak` under `--strict-backup` | Run `Restore-Antigravity-Context.bat` without `--strict-backup`, or reinstall Antigravity Desktop |
+| `ANCHOR_NOT_FOUND` | Future Antigravity update altered the `loadHubWindowUrl` / `loadURL` hooks in `dist/utils.js` | Original `app.asar` was **not** modified; run `Diagnose-All-Antigravity-Mods.bat` and open a Compatibility issue |
+| `CORRUPT_ASAR` / `NO_BACKUP` | Damaged archive or missing `.bak` under `--strict-backup` | Run `Restore-All-Antigravity-Mods.bat` without `--strict-backup`, or reinstall Antigravity Desktop |
 
 ---
 
@@ -149,7 +159,7 @@ Supported flags: `--path "<file_or_dir>"`, `--json`, `--if-needed` (`patch`), `-
 npm test
 ```
 
-Runs `test/patcher.test.mjs` (**13 test suites**), verifying all 36 built-in model ceilings + auto-discovery, `CHECKPOINT` compaction vs `step_index` rewind rollback, `compactWarnPct` & `empty_new` / `pending` states, spoofed tool-output immunity, Plan/Execute phase transitions, subagent isolation, multi-anchor `v2.34.0`/legacy patching & SHA-256 auto-upgrade, `127.0.0.1` origin guards, `module.exports` preservation, shared UI kit parity (custom ARIA combobox, Light/Dark theme sync, single-column Titlebar drawer), and `.unpacked` preservation on real `app.asar` copies.
+Runs `test/patcher.test.mjs` (**30 test suites**), verifying all 36 built-in model ceilings + auto-discovery, `CHECKPOINT` compaction vs `step_index` rewind rollback, `compactWarnPct`, cold-start loading state & `empty_new` / `pending` / corrupt-transcript resilience, spoofed tool-output immunity, Plan/Execute phase transitions, subagent isolation, multi-anchor `v2.34.0`/legacy patching & SHA-256 auto-upgrade, pre-write snapshot rollback, sibling-aware launcher discovery and Node/`@electron/asar` checks, `127.0.0.1` URL origin guards, login-screen hiding, single-drawer mutual exclusion & outside-click/`Escape` close, `module.exports` preservation, auto-patch hook & repatcher lifecycle, shared UI kit parity (custom ARIA combobox, Light/Dark theme sync, single-column Titlebar drawer), and `.unpacked` preservation on real `app.asar` copies.
 
 ---
 

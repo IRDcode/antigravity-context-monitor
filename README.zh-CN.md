@@ -22,14 +22,14 @@
 
 ## v2.0.0 核心特性
 
-- **已验证适配 Antigravity Desktop `v2.34.0`（多锚点兼容）：** 优先挂钩 `loadHubWindowUrl`（`v2.34.0+`）并向后兼容 `v2.32.x`–`v2.33.x`，内置 `SHA-256` 载荷指纹校验以支持 `--if-needed` 自动平滑升级。
+- **已在 Antigravity Desktop `v2.40.0` 实机验证（多锚点兼容）：** 实机验证适配 **`v2.40.0`** 并向后兼容 `v2.32.x`–`v2.40.0`（优先挂钩 `v2.34.0+` 的 `loadHubWindowUrl` 并兼容旧 `loadURL`），内置 `SHA-256` 载荷指纹校验以支持 `--if-needed` 自动平滑升级。
 - **真实 API Token 计数 + 自动压缩守卫（`CHECKPOINT`）：** 直接读取最新 `PLANNER_RESPONSE` 的 `input_tokens + cache_read_tokens + output_tokens`；精准区分真实会话压缩与浏览器检查点，独立统计 `Compacts`（含压缩前后历史）与 `Rewinds`（`step_index` 回退重试），支持自适应压缩阈值（`1M` 默认 `~500k`、`claude-1m_840k` 为 `840k`、`200k`/`128k` 为 `85%`）与可调告警比例（`30–95%`）。
 - **内置 36 个官方模型 + 未来模型自动发现 + 自定义上限：**
   - **GPT-OSS（`128k` 上限 / `80k` 注意力甜点）：** `gpt-oss-120b-medium`、`gpt-oss-20b`
   - **Claude 5.5（`200k` 上限 / `120k` 注意力甜点，动态识别 `1M`/`840k` 变体）：** `claude-opus-5-5-{max,high,medium,low}`、`claude-sonnet-5-5-{max,high,medium,low}`
   - **Gemini 4（`Neon` / `Carbon` / `Hydrogen` / `Argon`）、Gemini 3.x 与 Orchestrator（`1M` 上限 / `~500k` 自动压缩 / `150k` 甜点）**
   - 自动从会话日志与实时界面发现新模型，并可在折叠式 **Settings** 中配置任意模型的自定义上限。
-- **统一 UI 组件库、无障碍自定义 Combobox 与原生浅色/深色主题同步：** 彻底替换原生 `<select>`（修复 Windows Electron 白色下拉框问题），支持搜索过滤与键盘导航，实时同步宿主浅色/深色主题与 CSS 变量；新建空会话干净显示 `0 / <tier> · Ready` 而不误用旧会话数据。
+- **统一 UI 组件库、冷启动加载态、主题同步与登录防护：** 彻底替换原生 `<select>`（修复 Windows Electron 白色下拉框问题），支持搜索过滤与键盘导航，实时同步宿主浅色/深色主题；冷启动连接会话日志时先显示加载状态（`Ctx —` / `Syncing…`）而非虚假零值，新建空会话再干净显示 `0 / <tier> · Ready`；在登录界面自动隐藏，同时仅允许打开一个抽屉，点击外部或按 `Escape` 即可关闭。
 - **7 类 Token 构成占比（严格对齐 100% 总量）：** 拆分展示 `System & Rules`、`MCP Servers & Tools`、`Skills & Plugins`、`Files & Codebase`、`Terminal & Tasks`、`Chat Messages` 与 `Reasoning & Subagents`。
 - **双端原生展示：** 顶部标题栏实时胶囊 + 单列抽屉面板（快捷键 **`Alt+C`** / `⌥C`）以及官方 `sidecar_sdk` 侧边扩展面板。
 
@@ -37,10 +37,12 @@
 
 ## 快速开始（Windows）
 
-1. 下载并解压到固定目录（例如 `C:\Tools\antigravity-context-monitor`），需预先安装 **Node.js `>= 20.0.0`**。
-2. 双击 **`Launch-Antigravity-Context.bat`**：首次运行自动安装 `@electron/asar`、创建未修改备份 `app.asar.bak`、注入或升级监控面板并同步 Sidecar 插件至 `~/.gemini/config/plugins/context-monitor`，随后启动 `Antigravity.exe`。
-3. 官方更新覆盖 `app.asar` 后，再次通过 `Launch-Antigravity-Context.bat` 启动即可自动重新应用。
-4. 使用 **`Diagnose-Antigravity-Context.bat`** 进行无损健康诊断，使用 **`Restore-Antigravity-Context.bat`** 一键还原官方原版。
+1. 克隆或下载并解压到固定目录（例如 `C:\Tools\antigravity-context-monitor`），需预先安装 **Node.js `>= 20.0.0`**。
+2. 双击 **`Launch-All-Antigravity-Mods.bat`**：首次运行自动检查 Node `>= 20`、安装 `@electron/asar`、创建未修改备份 `app.asar.bak`、注入或升级监控面板并同步 Sidecar 插件至 `~/.gemini/config/plugins/context-monitor`，随后启动 `Antigravity.exe`。
+3. **独立模式与兄弟扩展联动（共 6 个启动器文件）：** 单独克隆本仓库即可独立运行，不依赖任何外部父目录套件（包含 `Launch-All-Antigravity-Mods.bat`、`Diagnose-All-Antigravity-Mods.bat`、`Restore-All-Antigravity-Mods.bat`、`Enable-AutoPatch.bat`、`Disable-AutoPatch.bat` 与 `launch-all-antigravity-mods.ps1`）；若同级目录旁存在兄弟仓库 **`antigravity-persian-rtl`**（`antigravity-rtl`），所有脚本会自动发现并按注册表顺序（先 RTL 后 Context Monitor）协同管理两个扩展。
+4. **自动更新恢复与可选备用层：** 打补丁时会内嵌 Electron 更新钩子（`before-quit-for-update` / `will-quit`）及后台重补丁脚本（`src/post-update-repatch.mjs`）以在官方更新后恢复补丁（完整真实 NSIS 更新周期仍待下一次官方更新实测验证）；也可随时手动运行 **`Launch-All-Antigravity-Mods.bat`** 重新应用。静默快捷方式与 `AtLogon` 计划任务备用层**默认关闭（可选）**，仅在运行 **`Enable-AutoPatch.bat`**（可选 `--with-logon-task`）时开启，并通过 **`Disable-AutoPatch.bat`** 关闭还原。
+5. 使用 **`Diagnose-All-Antigravity-Mods.bat`** 进行无损健康诊断，使用 **`Restore-All-Antigravity-Mods.bat`** 一键还原官方原版。
+6. 快捷键：**`Alt+C`**（`⌥C`）打开/关闭上下文面板（点击面板外部或按 **`Escape`** 关闭）；配合 `antigravity-persian-rtl` 使用时，同一时间仅保留一个抽屉打开，**`Alt+R`** 打开 RTL 面板、**`Alt+Shift+R`** 即时切换 RTL。
 
 ---
 
@@ -52,8 +54,11 @@ npm run doctor                 # 无损健康检查
 npm run patch                  # 应用补丁并同步 Sidecar 插件
 npm run sync                   # 仅同步 Sidecar 开发文件，不修改 app.asar
 npm run analyze -- --json      # 在终端输出当前会话上下文 JSON 报告
+node src/patcher.mjs autopatch status
+node src/patcher.mjs autopatch enable   # 启用可选的静默快捷方式备用层（可选 --with-logon-task）
+node src/patcher.mjs autopatch disable  # 禁用可选的静默快捷方式与 AtLogon 任务
 npm run restore                # 安全还原 app.asar
-npm test                       # 运行完整 13 组测试套件
+npm test                       # 运行完整 30 组测试套件
 ```
 
 ## 开源许可

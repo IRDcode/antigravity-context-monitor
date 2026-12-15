@@ -22,18 +22,21 @@ Google Antigravity ejecuta subagentes aislados (`invoke_subagent`) y alterna mod
 
 ## Novedades en v2.0.0 y características principales
 
-- **Compatible con Antigravity Desktop `v2.34.0` (Multi-Anchor):** Soporta `loadHubWindowUrl` (`v2.34.0+`) junto con ganchos anteriores (`v2.32.x`–`v2.33.x`), con actualización automática por huella `SHA-256` mediante `--if-needed`.
+- **Compatible con Antigravity Desktop `v2.40.0` (Multi-Anchor):** Verificado en vivo en **`v2.40.0`** y retrocompatible con `v2.32.x`–`v2.40.0` (`loadHubWindowUrl` en `v2.34.0+` y ganchos anteriores), con actualización automática por huella `SHA-256` mediante `--if-needed`.
 - **Conteo exacto de API + Guardia de autocompactación (`CHECKPOINT`):** Calcula el uso activo directamente desde el último `PLANNER_RESPONSE` (`input_tokens + cache_read_tokens + output_tokens`); separa `Compacts` reales (con historial expandible) de `Rewinds` por reintentos de `step_index`, con umbral adaptativo (`~500k` en `1M`, `840k` en `claude-1m_840k`, `85%` en `200k`/`128k`) y alerta configurable (`30–95%`).
 - **36 modelos integrados + autodescubrimiento + límites personalizados:** Cubre `GPT-OSS 120B/20B` (`128k`), `Claude 5.5` (`200k`, `Max` y variantes dinámicas `1M`/`840k`), `Gemini 4 Neon/Carbon/Hydrogen/Argon`, `Gemini 3.x` y modos `Orchestrator` (`1M`), descubre modelos nuevos automáticamente y permite editar límites personalizados en **Settings**.
-- **Combobox accesible personalizado + sincronización nativa Light/Dark:** Reemplaza por completo `<select>` nativo con un selector ARIA filtrable que nunca se cierra durante el sondeo, se sincroniza con el tema claro/oscuro de Antigravity y muestra `0 / <tier> · Ready` limpiamente en sesiones nuevas (`empty_new`).
+- **Combobox accesible, carga inicial (`Ctx —`), tema Light/Dark y guardia de login:** Reemplaza por completo `<select>` nativo con un selector ARIA filtrable que nunca se cierra durante el sondeo, sincroniza el tema claro/oscuro de Antigravity, muestra estado de carga (`Ctx —` / `Syncing…`) en el arranque en frío en lugar de un cero falso (y `0 / <tier> · Ready` en sesiones nuevas reales), se oculta en la pantalla de inicio de sesión, mantiene solo un panel abierto a la vez y se cierra con clic fuera o `Escape`.
 - **Desglose en 7 categorías e interfaz dual unificada:** Distribuye el 100% del contexto activo entre `System & Rules`, `MCP Servers & Tools`, `Skills & Plugins`, `Files & Codebase`, `Terminal & Tasks`, `Chat Messages` y `Reasoning & Subagents` tanto en la barra superior (**`Alt+C`** / `⌥C`) como en el panel oficial Sidecar.
 
 ---
 
 ## Inicio rápido (Windows)
 
-1. Requiere **Node.js `>= 20.0.0`**. Descarga el repositorio y haz doble clic en **`Launch-Antigravity-Context.bat`**.
-2. Usa **`Diagnose-Antigravity-Context.bat`** para verificar el estado y **`Restore-Antigravity-Context.bat`** para revertir a la versión original sin tocar tus chats.
+1. Requiere **Node.js `>= 20.0.0`**. Clona o descarga el repositorio y haz doble clic en **`Launch-All-Antigravity-Mods.bat`** (verifica Node `>= 20` e instala `@electron/asar` automáticamente si falta).
+2. **Modo independiente o con mod hermano (6 archivos de lanzamiento):** Funciona de forma totalmente independiente desde un clon de GitHub sin depender de una carpeta contenedora externa (`Launch-All-Antigravity-Mods.bat`, `Diagnose-All-Antigravity-Mods.bat`, `Restore-All-Antigravity-Mods.bat`, `Enable-AutoPatch.bat`, `Disable-AutoPatch.bat` y `launch-all-antigravity-mods.ps1`). Si colocas el repositorio hermano **`antigravity-persian-rtl`** (`antigravity-rtl`) junto a esta carpeta, los lanzadores detectan ambos mods automáticamente y los aplican en orden de registro (RTL primero y luego Context Monitor).
+3. Usa **`Diagnose-All-Antigravity-Mods.bat`** para verificar el estado (`doctor`) y **`Restore-All-Antigravity-Mods.bat`** para revertir a la versión original sin tocar tus chats.
+4. **Auto-Patch y capas opcionales:** Al aplicar el parche se incrusta el hook de actualización de Electron (`before-quit-for-update` / `will-quit`) junto con el reparcheador en segundo plano (`src/post-update-repatch.mjs`); la prueba completa en una actualización NSIS real queda pendiente hasta el próximo lanzamiento oficial. Las capas de respaldo opcionales (accesos directos silenciosos y tarea `AtLogon`) están **desactivadas por defecto** y solo se activan con **`Enable-AutoPatch.bat`** (opcional `--with-logon-task`) o se desactivan con **`Disable-AutoPatch.bat`**.
+5. Atajos dentro de Antigravity: **`Alt+C`** (`⌥C`) abre Context Monitor (clic fuera o **`Escape`** lo cierra); junto con `antigravity-persian-rtl`, solo se abre un panel a la vez, **`Alt+R`** abre el panel RTL y **`Alt+Shift+R`** alterna RTL al instante.
 
 ## Comandos CLI (Windows, macOS y Linux)
 
@@ -43,8 +46,11 @@ npm run doctor
 npm run patch
 npm run sync
 npm run analyze -- --json
+node src/patcher.mjs autopatch status
+node src/patcher.mjs autopatch enable   # Activa capas opcionales de acceso directo silencioso (+ --with-logon-task)
+node src/patcher.mjs autopatch disable  # Desactiva accesos directos silenciosos y tarea AtLogon
 npm run restore
-npm test
+npm test                       # Ejecuta las 30 pruebas automatizadas
 ```
 
 ## Licencia

@@ -4,7 +4,6 @@
     const os = require('os');
     const path = require('path');
 
-    const LOCAL_ORIGIN_RE = /^https?:\/\/127\.0\.0\.1:\d+/i;
     const SAVE_PREFIX = 'AG_CTX_SAVE|';
     const POLL_PREFIX = 'AG_CTX_POLL|';
 
@@ -23,7 +22,15 @@
         : null;
 
     function isLocalAppUrl(rawUrl) {
-        return typeof rawUrl === 'string' && LOCAL_ORIGIN_RE.test(rawUrl);
+        if (typeof rawUrl !== 'string') return false;
+        try {
+            const u = new URL(rawUrl);
+            if (u.protocol !== 'http:' && u.protocol !== 'https:') return false;
+            if (u.username || u.password) return false;
+            return u.hostname === '127.0.0.1';
+        } catch (_) {
+            return false;
+        }
     }
 
     /*
@@ -36,6 +43,7 @@
         window.__agContextMonitorMounted = true;
 
         let latestData = initialPayload;
+        window.__agCtxReceive = (payload) => { latestData = payload; };
 
         const SHARED_CSS = `
 .cm-root {
@@ -455,8 +463,13 @@
           return Number.isInteger(n) ? n : null;
         }
 
+        function cmNum(v) {
+          const n = Number(v);
+          return Number.isFinite(n) ? n : 0;
+        }
+
         function cmClamp(v, lo, hi) {
-          return Math.min(hi, Math.max(lo, Number(v) || 0));
+          return Math.min(hi, Math.max(lo, cmNum(v)));
         }
 
         function cmSetHtml(el, html) {
@@ -535,7 +548,7 @@
           host.classList.add('cm-cb');
           host.innerHTML =
             '<button type="button" class="cm-cb-trigger" role="combobox" aria-haspopup="listbox" aria-expanded="false" aria-controls="' + uid + '-list"' +
-              (cfg.labelId ? ' aria-labelledby="' + cfg.labelId + ' ' + uid + '-val"' : ' aria-label="' + cmEsc(cfg.ariaLabel || '') + '"') + '>' +
+              (cfg.labelId ? ' aria-labelledby="' + cmEsc(cfg.labelId) + ' ' + uid + '-val"' : ' aria-label="' + cmEsc(cfg.ariaLabel || '') + '"') + '>' +
               '<span class="cm-cb-main"><span class="cm-cb-val" id="' + uid + '-val"></span><span class="cm-cb-badge" hidden></span></span>' +
               '<span class="cm-cb-tag" hidden></span>' +
               '<svg class="cm-cb-chev" viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path d="M3 4.5 6 7.5 9 4.5" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>' +
@@ -915,7 +928,8 @@
             el['cc-msg'].classList.toggle('err', Boolean(isErr));
           }
           function customMap() {
-            return Object.assign({}, (data && data.config && data.config.customModels) || {});
+            const raw = data && typeof data === 'object' && data.config && typeof data.config === 'object' ? data.config.customModels : null;
+            return (raw && typeof raw === 'object' && !Array.isArray(raw)) ? Object.assign({}, raw) : {};
           }
           for (const n of ['cc-model', 'cc-ctx', 'cc-cmp']) {
             el[n].addEventListener('input', () => {
@@ -983,44 +997,48 @@
                 ? 'Auto \u00B7 Active Session'
                 : (d.resolvedBy === 'manual' ? 'Auto \u00B7 Follow Live' : 'Auto \u00B7 Latest Active'));
             const opts = [{ value: 'auto', label: autoLabel, badge: 'Live', group: 'Follow' }];
-            const recent = d.recentConversations || [];
+            const rawRecent = Array.isArray(d.recentConversations) ? d.recentConversations : [];
+            const recent = rawRecent.filter((r) => r && typeof r === 'object' && typeof r.conversationId === 'string' && r.conversationId);
             for (const r of recent) {
               const warn = r.zone === 'OVERFLOW' || r.zone === 'CRITICAL' || r.compactionWarning === 'IMMINENT'
                 ? 'bad'
                 : (r.zone === 'ATTENTION_WARN' || r.compactionWarning === 'APPROACHING' ? 'warn' : 'ok');
+              const rTier = typeof r.tierLabel === 'string' && r.tierLabel ? r.tierLabel : '\u2013';
+              const rCompacts = cmNum(r.compactionEvents);
               opts.push({
                 value: r.conversationId,
-                label: r.title || r.conversationId.slice(0, 8),
-                sub: (r.pendingFirstResponse ? 'pending' : cmFmtTok(r.activeTokens) + ' / ' + r.tierLabel + ' \u00B7 ' + r.usedPct + '%') +
-                  (r.compactionEvents ? ' \u00B7 ' + r.compactionEvents + (r.compactionEvents === 1 ? ' compact' : ' compacts') : ''),
-                tag: r.tierLabel,
+                label: (typeof r.title === 'string' && r.title) || r.conversationId.slice(0, 8),
+                sub: (r.pendingFirstResponse ? 'pending' : cmFmtTok(r.activeTokens) + ' / ' + rTier + ' \u00B7 ' + cmNum(r.usedPct) + '%') +
+                  (rCompacts ? ' \u00B7 ' + rCompacts + (rCompacts === 1 ? ' compact' : ' compacts') : ''),
+                tag: rTier,
                 tone: warn,
                 group: 'Recent Sessions'
               });
             }
-            const cur = cfg.selectedConvId || 'auto';
+            const cur = typeof cfg.selectedConvId === 'string' && cfg.selectedConvId ? cfg.selectedConvId : 'auto';
             let display;
             if (cur === 'auto') {
               display = { label: autoLabel, badge: 'Live' };
             } else {
               const hit = recent.find((r) => r.conversationId === cur);
               if (!hit) opts.push({ value: cur, label: cur.slice(0, 8), sub: 'not in recent list', group: 'Recent Sessions' });
-              display = { label: hit ? (hit.title || cur.slice(0, 8)) : cur.slice(0, 8), tag: hit ? hit.tierLabel : '' };
+              display = { label: hit ? ((typeof hit.title === 'string' && hit.title) || cur.slice(0, 8)) : cur.slice(0, 8), tag: hit && typeof hit.tierLabel === 'string' ? hit.tierLabel : '' };
             }
             return { opts, value: cur, display };
           }
 
           function modelOptions(d, cfg) {
-            const a = d.analysis;
-            const dm = d.defaultModel || {};
-            const detected = (a && a.detectedModel) || dm;
-            const catalog = d.discoveredModels || d.modelCatalog || [];
+            const a = (d.analysis && typeof d.analysis === 'object' && !Array.isArray(d.analysis)) ? d.analysis : null;
+            const dm = (d.defaultModel && typeof d.defaultModel === 'object' && !Array.isArray(d.defaultModel)) ? d.defaultModel : {};
+            const detected = (a && a.detectedModel && typeof a.detectedModel === 'object') ? a.detectedModel : dm;
+            const rawCatalog = Array.isArray(d.discoveredModels) ? d.discoveredModels : (Array.isArray(d.modelCatalog) ? d.modelCatalog : []);
+            const catalog = rawCatalog.filter((m) => m && typeof m === 'object' && typeof m.id === 'string' && m.id);
             const opts = [{
               value: 'auto',
-              label: detected.displayName || 'Auto',
+              label: (typeof detected.displayName === 'string' && detected.displayName) || 'Auto',
               badge: 'Auto-Detect',
               sub: detected.compactionLimit ? 'compact @ ' + cmFmtTok(detected.compactionLimit) : '',
-              tag: detected.tierLabel || '',
+              tag: typeof detected.tierLabel === 'string' ? detected.tierLabel : '',
               group: 'Follow'
             }];
             const byFamily = {};
@@ -1032,22 +1050,22 @@
               for (const m of byFamily[fam] || []) {
                 opts.push({
                   value: m.id,
-                  label: m.displayName,
+                  label: (typeof m.displayName === 'string' && m.displayName) || m.id,
                   badge: m.source === 'custom' ? 'Custom' : (m.source === 'transcript' || m.source === 'dom' ? 'Detected' : ''),
-                  sub: 'compact @ ' + cmFmtTok(m.compactionLimit),
-                  tag: m.tierLabel,
+                  sub: m.compactionLimit ? 'compact @ ' + cmFmtTok(m.compactionLimit) : '',
+                  tag: typeof m.tierLabel === 'string' ? m.tierLabel : '',
                   group: title
                 });
               }
             }
-            const cur = cfg.modelOverride || 'auto';
+            const cur = typeof cfg.modelOverride === 'string' && cfg.modelOverride ? cfg.modelOverride : 'auto';
             let display;
             if (cur === 'auto') {
-              display = { label: detected.displayName || 'Auto', badge: 'Auto-Detect', tag: detected.tierLabel || '' };
+              display = { label: (typeof detected.displayName === 'string' && detected.displayName) || 'Auto', badge: 'Auto-Detect', tag: typeof detected.tierLabel === 'string' ? detected.tierLabel : '' };
             } else {
               const hit = catalog.find((m) => sameModel(cur, m));
               if (hit) {
-                display = { label: hit.displayName, tag: hit.tierLabel };
+                display = { label: (typeof hit.displayName === 'string' && hit.displayName) || hit.id, tag: typeof hit.tierLabel === 'string' ? hit.tierLabel : '' };
                 return { opts, value: hit.id, display };
               }
               opts.push({ value: cur, label: cur, sub: 'not in catalog', group: 'Custom' });
@@ -1061,7 +1079,7 @@
             if (a.compactionWarning && a.compactionWarning !== 'NONE') {
               const imminent = a.compactionWarning === 'IMMINENT';
               out.push('<div class="cm-banner ' + (imminent ? 'danger' : 'warn') + '"><b>' + (imminent ? 'Compacting Soon' : 'Approaching Compact') + '</b><span>' +
-                cmFmtTok(a.activeTokens) + ' / ' + cmFmtTok(a.compactionLimit) + ' \u00B7 ' + a.compactionPct + '% \u00B7 ~' + cmFmtTok(a.tokensUntilCompaction) + ' left</span></div>');
+                cmFmtTok(a.activeTokens) + ' / ' + cmFmtTok(a.compactionLimit) + ' \u00B7 ' + cmNum(a.compactionPct) + '% \u00B7 ~' + cmFmtTok(a.tokensUntilCompaction) + ' left</span></div>');
             }
             if (a.handoffAlert && a.handoffAlert.message) {
               const sev = a.handoffAlert.severity === 'danger' ? 'danger' : (a.handoffAlert.severity === 'warn' ? 'warn' : '');
@@ -1078,42 +1096,59 @@
           }
 
           function render() {
-            const d = data;
-            if (!d) return;
-            const cfg = d.config || {};
-            const a = d.analysis || null;
-            const dm = d.defaultModel || {};
+            const d = (data && typeof data === 'object' && !Array.isArray(data))
+              ? data
+              : { sessionState: 'error', error: 'Incomplete telemetry payload.' };
+            const cfg = (d.config && typeof d.config === 'object' && !Array.isArray(d.config)) ? d.config : {};
+            const dm = (d.defaultModel && typeof d.defaultModel === 'object' && !Array.isArray(d.defaultModel)) ? d.defaultModel : {};
+            const rawA = (d.analysis && typeof d.analysis === 'object' && !Array.isArray(d.analysis)) ? d.analysis : null;
+            const hasValidModel = Boolean(rawA && rawA.activeModel && typeof rawA.activeModel === 'object' && !Array.isArray(rawA.activeModel) && (Number(rawA.activeModel.contextLimit) > 0 || (typeof rawA.activeModel.displayName === 'string' && rawA.activeModel.displayName)));
+            const a = hasValidModel ? rawA : null;
             const model = a ? a.activeModel : dm;
-            const isNew = d.sessionState === 'empty_new';
-            const tier = model.tierLabel || '\u2013';
-            const ctxLimit = Number(model.contextLimit) || 0;
-            const focusTok = Number(model.attentionThreshold) || 0;
-            const compactTok = a ? a.compactionLimit : (Number(dm.compactionLimit) || 0);
+            const isError = d.sessionState === 'error' || Boolean(typeof d.error === 'string' && d.error) || (d.analysis != null && !a);
+            const errorMsg = (typeof d.error === 'string' && d.error)
+              ? d.error
+              : (d.analysis != null && !a ? 'Incomplete telemetry payload.' : 'Transcript telemetry unavailable or corrupt.');
+            const isLoading = !isError && d.sessionState === 'loading';
+            const isNew = !isError && d.sessionState === 'empty_new';
+            const tier = (typeof model.tierLabel === 'string' && model.tierLabel) || '\u2013';
+            const ctxLimit = cmNum(model.contextLimit);
+            const focusTok = cmNum(model.attentionThreshold);
+            const compactTok = a ? cmNum(a.compactionLimit) : cmNum(dm.compactionLimit);
             const pending = Boolean(a && a.pendingFirstResponse);
 
             let tone = 'idle';
             let status;
-            let usedTxt = '0';
+            let usedTxt = (isLoading || isError) ? '\u2014' : '0';
             let fillPct = 0;
             if (!a) {
-              status = isNew ? 'Ready' : 'Idle';
+              if (isError) {
+                tone = 'bad';
+                status = 'Error';
+              } else {
+                status = isLoading ? 'Syncing\u2026' : (isNew ? 'Ready' : 'Idle');
+              }
             } else if (pending) {
               status = 'Pending first response';
               usedTxt = '~' + cmFmtTok(a.estimatedPendingPromptTokens);
-              fillPct = ctxLimit ? cmClamp((a.estimatedPendingPromptTokens / ctxLimit) * 100, 0, 100) : 0;
+              fillPct = ctxLimit ? cmClamp((cmNum(a.estimatedPendingPromptTokens) / ctxLimit) * 100, 0, 100) : 0;
             } else {
               const danger = a.zone === 'OVERFLOW' || a.zone === 'CRITICAL' || a.compactionWarning === 'IMMINENT';
               const warn = a.zone === 'ATTENTION_WARN' || a.compactionWarning === 'APPROACHING';
               tone = danger ? 'bad' : (warn ? 'warn' : 'ok');
-              status = a.usedPct + '% \u00B7 ' + (CM_ZONE_LABEL[a.zone] || a.zone);
+              status = cmNum(a.usedPct) + '% \u00B7 ' + (CM_ZONE_LABEL[a.zone] || (typeof a.zone === 'string' && a.zone) || 'Optimal');
               usedTxt = cmFmtTok(a.activeTokens);
               fillPct = cmClamp(a.usedPct, 0, 100);
             }
 
-            cmSetText(el.phase, a ? (pending ? 'Pending' : String(a.phase || 'SINGLE').toLowerCase()) : (isNew ? 'New' : 'Idle'));
+            const aConvId = a && typeof a.conversationId === 'string' ? a.conversationId : '';
+            const aTitle = a && typeof a.title === 'string' && a.title ? a.title : (aConvId ? aConvId.slice(0, 8) : 'Session');
+            const aModelName = (model && typeof model.displayName === 'string' && model.displayName) || (model && typeof model.id === 'string' && model.id) || 'Unknown Model';
+
+            cmSetText(el.phase, a ? (pending ? 'Pending' : String(a.phase || 'SINGLE').toLowerCase()) : (isError ? 'Error' : (isLoading ? 'Sync' : (isNew ? 'New' : 'Idle'))));
             cmSetText(el.sub, a
-              ? (a.title || a.conversationId.slice(0, 8)) + ' \u00B7 ' + a.activeModel.displayName
-              : (isNew ? 'New session \u00B7 ' + (dm.displayName || 'ready') : 'No active session transcript found yet.'));
+              ? aTitle + ' \u00B7 ' + aModelName
+              : (isError ? errorMsg : (isLoading ? 'Connecting to transcript telemetry\u2026' : (isNew ? 'New session \u00B7 ' + (dm.displayName || 'ready') : 'No active session transcript found yet.'))));
 
             const s = sessionOptions(d, cfg);
             cbSession.setState(s.opts, s.value, s.display);
@@ -1144,65 +1179,73 @@
             cmSetText(el['m-compact'], cmFmtTok(compactTok));
             cmSetText(el['m-ceil'], cmFmtTok(ctxLimit));
             cmSetText(el.remaining, !a
-              ? (isNew ? 'Waiting for first prompt' : 'No session transcript yet')
+              ? (isError ? 'Telemetry unavailable' : (isLoading ? 'Syncing session telemetry\u2026' : (isNew ? 'Waiting for first prompt' : 'No session transcript yet')))
               : (pending ? '~' + cmFmtFull(a.estimatedPendingPromptTokens) + ' est. pending'
-                : (a.overflowTokens > 0 ? 'Overflow +' + cmFmtFull(a.overflowTokens) : cmFmtFull(a.remainingTokens) + ' remaining')));
-            cmSetText(el['compact-foot'], 'Compact @ ' + cmFmtTok(compactTok) + ' (' + (a ? a.compactionPct : 0) + '%)');
+                : (cmNum(a.overflowTokens) > 0 ? 'Overflow +' + cmFmtFull(a.overflowTokens) : cmFmtFull(a.remainingTokens) + ' remaining')));
+            cmSetText(el['compact-foot'], 'Compact @ ' + cmFmtTok(compactTok) + ' (' + (a ? cmNum(a.compactionPct) : 0) + '%)');
 
             cmSetHtml(el.banners, a ? bannerHtml(a) : '');
-            const hist = a && (a.modelHistory || []);
-            el.switches.hidden = !(hist && hist.length > 1);
-            if (hist && hist.length > 1) cmSetText(el.switches, 'Model switches: ' + hist.map((h) => h.displayName).join(' \u2192 '));
+            const hist = a && Array.isArray(a.modelHistory) ? a.modelHistory.filter((h) => h && typeof h === 'object' && h.displayName) : [];
+            el.switches.hidden = !(hist.length > 1);
+            if (hist.length > 1) cmSetText(el.switches, 'Model switches: ' + hist.map((h) => h.displayName).join(' \u2192 '));
 
             el.telemetry.hidden = !a;
             el.empty.hidden = Boolean(a);
             if (!a) {
-              cmSetText(el.empty, isNew ? 'New session ready. Send a prompt to begin telemetry.' : 'No session transcript found yet.');
+              cmSetText(el.empty, isError ? errorMsg : (isLoading ? 'Connecting to transcript telemetry\u2026' : (isNew ? 'New session ready. Send a prompt to begin telemetry.' : 'No session transcript found yet.')));
               cmSetText(el.sid, '');
               el.copy.disabled = true;
             } else {
-              cmSetText(el.compacts, 'Compacts: ' + a.compactionEvents);
-              cmSetHtml(el['compact-line'], 'Next auto-compact <span class="cm-num">@ ' + cmFmtTok(a.compactionLimit) + '</span> (' + cmEsc(CM_SOURCE_LABEL[a.compactionLimitSource] || a.compactionLimitSource) +
+              const compCount = cmNum(a.compactionEvents);
+              cmSetText(el.compacts, 'Compacts: ' + compCount);
+              cmSetHtml(el['compact-line'], 'Next auto-compact <span class="cm-num">@ ' + cmFmtTok(compactTok) + '</span> (' + cmEsc(CM_SOURCE_LABEL[a.compactionLimitSource] || a.compactionLimitSource || 'default') +
                 ') \u00B7 <span class="cm-num">~' + cmFmtTok(a.tokensUntilCompaction) + '</span> left');
-              const h = a.compactionHistory || [];
+              const h = Array.isArray(a.compactionHistory) ? a.compactionHistory.filter((c) => c && typeof c === 'object') : [];
               el.hist.hidden = h.length === 0;
               cmSetText(el['hist-sum'], 'History (' + h.length + ')');
-              cmSetHtml(el['hist-list'], h.map((c) => '<li><span>step ' + cmEsc(c.stepIndex) + (timeLabel(c.timestamp) ? ' \u00B7 ' + timeLabel(c.timestamp) : '') + '</span><span>' +
-                (c.preCompactTokens != null ? cmFmtTok(c.preCompactTokens) : '?') + ' \u2192 ' + (c.postCompactTokens != null ? cmFmtTok(c.postCompactTokens) : '?') +
-                ' \u00B7 ' + (c.source === 'checkpoint' ? 'checkpoint' : 'prompt drop') + '</span></li>').join(''));
+              cmSetHtml(el['hist-list'], h.map((c) => {
+                const tl = timeLabel(c.timestamp);
+                return '<li><span>step ' + cmEsc(c.stepIndex) + (tl ? ' \u00B7 ' + cmEsc(tl) : '') + '</span><span>' +
+                  (c.preCompactTokens != null ? cmFmtTok(c.preCompactTokens) : '?') + ' \u2192 ' + (c.postCompactTokens != null ? cmFmtTok(c.postCompactTokens) : '?') +
+                  ' \u00B7 ' + (c.source === 'checkpoint' ? 'checkpoint' : 'prompt drop') + '</span></li>';
+              }).join(''));
 
-              cmSetText(el.handoffs, a.handoffCount + (a.handoffCount === 1 ? ' switch' : ' switches'));
-              cmSetHtml(el.matrix, (a.handoffMatrix || []).map((t) => {
+              const handoffCount = cmNum(a.handoffCount);
+              cmSetText(el.handoffs, handoffCount + (handoffCount === 1 ? ' switch' : ' switches'));
+              const matrix = Array.isArray(a.handoffMatrix) ? a.handoffMatrix.filter((t) => t && typeof t === 'object') : [];
+              cmSetHtml(el.matrix, matrix.map((t) => {
                 const cls = t.status === 'OVERFLOW' ? 'over' : (t.status === 'WARN' ? 'warn' : '');
                 const dot = t.status === 'OVERFLOW' ? 'bad' : (t.status === 'WARN' ? 'warn' : 'ok');
                 return '<div class="cm-tile ' + cls + '"><div class="cm-tile-n"><i class="cm-dot ' + dot + '"></i>' + cmEsc(t.tierLabel) + ' \u00B7 ' + cmEsc(t.shortLabel || t.label) +
-                  '</div><div class="cm-tile-v">' + t.pct + '% \u00B7 ' + (t.status === 'OVERFLOW' ? 'OVER' : cmEsc(t.status)) + '</div></div>';
+                  '</div><div class="cm-tile-v">' + cmNum(t.pct) + '% \u00B7 ' + (t.status === 'OVERFLOW' ? 'OVER' : cmEsc(t.status || 'SAFE')) + '</div></div>';
               }).join(''));
 
-              cmSetText(el.turns, a.plannerSteps + (a.plannerSteps === 1 ? ' turn' : ' turns'));
-              const cats = a.categories || [];
-              cmSetHtml(el.stack, cats.filter((c) => c.pct > 0).map((c) => {
+              const plannerSteps = cmNum(a.plannerSteps);
+              cmSetText(el.turns, plannerSteps + (plannerSteps === 1 ? ' turn' : ' turns'));
+              const cats = Array.isArray(a.categories) ? a.categories.filter((c) => c && typeof c === 'object') : [];
+              cmSetHtml(el.stack, cats.filter((c) => cmNum(c.pct) > 0).map((c) => {
                 const idx = cats.indexOf(c) % 7;
-                return '<i class="cm-seg cm-s' + idx + '" style="width:' + c.pct + '%" title="' + cmEsc(c.label) + ': ' + cmFmtFull(c.tokens) + ' (' + c.pct + '%)"></i>';
+                const pct = cmNum(c.pct);
+                return '<i class="cm-seg cm-s' + idx + '" style="width:' + cmClamp(pct, 0, 100) + '%" title="' + cmEsc(c.label) + ': ' + cmFmtFull(c.tokens) + ' (' + pct + '%)"></i>';
               }).join(''));
               cmSetHtml(el.cats, cats.map((c, idx) => '<div class="cm-cat"><span class="cm-sw cm-s' + (idx % 7) + '"></span><span>' + cmEsc(c.label) +
-                '</span><span class="cm-num">' + cmFmtTok(c.tokens) + '</span><span class="cm-num cm-dim">' + c.pct + '%</span></div>').join(''));
+                '</span><span class="cm-num">' + cmFmtTok(c.tokens) + '</span><span class="cm-num cm-dim">' + cmNum(c.pct) + '%</span></div>').join(''));
 
               cmSetText(el.logmode, (a.rotatedWindow ? 'Rotated' : 'Full') + ' Log');
-              cmSetText(el['kv-hit'], a.cacheHitRatePct + '%');
+              cmSetText(el['kv-hit'], cmNum(a.cacheHitRatePct) + '%');
               cmSetText(el['kv-cached'], cmFmtTok(a.cacheReadTokens));
               cmSetText(el['kv-fresh'], cmFmtTok(a.inputTokens));
-              cmSetText(el['kv-misses'], String(a.cacheMissCount));
-              cmSetText(el['kv-compacts'], String(a.compactionEvents));
-              cmSetText(el['kv-rewinds'], String(a.rewindEvents || 0));
+              cmSetText(el['kv-misses'], String(cmNum(a.cacheMissCount)));
+              cmSetText(el['kv-compacts'], String(compCount));
+              cmSetText(el['kv-rewinds'], String(cmNum(a.rewindEvents)));
 
               cmSetText(el.offloaded, cmFmtTok(a.offloadedTokens) + ' offloaded');
-              const subs = a.subagents || [];
+              const subs = Array.isArray(a.subagents) ? a.subagents.filter((x) => x && typeof x === 'object') : [];
               cmSetHtml(el.subs, subs.length
                 ? subs.map((x) => '<div class="cm-sub-row"><span>' + cmEsc(x.role) + '<span class="cm-dim">(' + cmEsc(x.typeName) + ')</span></span><span class="cm-num">' + cmFmtTok(x.activeTokens) + ' isolated</span></div>').join('')
                 : '<div class="cm-line cm-dim">No spawned subagents in this session.</div>');
 
-              cmSetText(el.sid, (a.conversationId || '').slice(0, 8));
+              cmSetText(el.sid, aConvId.slice(0, 8));
               el.copy.disabled = !a.compactSummary;
             }
 
@@ -1213,10 +1256,10 @@
               if (el['warn-range'].value !== String(warn)) el['warn-range'].value = String(warn);
               cmSetText(el['warn-out'], warn + '%');
             }
-            const custom = cfg.customModels || {};
+            const custom = (cfg.customModels && typeof cfg.customModels === 'object' && !Array.isArray(cfg.customModels)) ? cfg.customModels : {};
             const keys = Object.keys(custom);
             cmSetHtml(el['cc-list'], keys.map((k) => {
-              const c = custom[k] || {};
+              const c = (custom[k] && typeof custom[k] === 'object') ? custom[k] : {};
               return '<li><button type="button" class="cm-cc-item" data-key="' + cmEsc(k) + '" title="Edit"><span>' + cmEsc(k) + '</span><span class="cm-num">' +
                 (c.contextLimit ? cmFmtTok(c.contextLimit) : '\u2013') + (c.compactionLimit ? ' \u00B7 compact ' + cmFmtTok(c.compactionLimit) : '') +
                 '</span></button><button type="button" class="cm-icon-btn" data-key="' + cmEsc(k) + '" data-act="del" aria-label="Remove ' + cmEsc(k) + '" title="Remove">' +
@@ -1224,7 +1267,7 @@
             }).join(''));
             const ccFocused = [el['cc-model'], el['cc-ctx'], el['cc-cmp']].indexOf(active) !== -1;
             if (!ccDirty && !ccFocused) {
-              const entryKey = custom[model.id] ? model.id : (custom[model.displayName] ? model.displayName : '');
+              const entryKey = (model.id && custom[model.id]) ? model.id : ((model.displayName && custom[model.displayName]) ? model.displayName : '');
               const spec = entryKey ? custom[entryKey] : null;
               const nextModel = entryKey || model.id || '';
               const nextCtx = spec && spec.contextLimit ? cmFmtInput(spec.contextLimit) : '';
@@ -1241,8 +1284,8 @@
                 tone,
                 fillPct,
                 label: !a
-                  ? '0/' + tier + ' \u00B7 ' + (isNew ? 'Ready' : 'Idle')
-                  : (pending ? usedTxt + '/' + tier + ' \u00B7 Pending' : usedTxt + '/' + tier + ' \u00B7 ' + a.usedPct + '%')
+                  ? (isError ? 'Ctx \u2014 \u00B7 Error' : (isLoading ? 'Ctx \u2014' : '0/' + tier + ' \u00B7 ' + (isNew ? 'Ready' : 'Idle')))
+                  : (pending ? usedTxt + '/' + tier + ' \u00B7 Pending' : usedTxt + '/' + tier + ' \u00B7 ' + cmNum(a.usedPct) + '%')
               });
             }
           }
@@ -1288,15 +1331,133 @@
             return '';
         }
 
-        function hasAppShell() {
+        const AUTH_ROUTE_RE = /(?:^|\/)(?:login|sign-?in|auth|oauth|sso|onboarding)(?:\/|$|\?|#)/i;
+        const AUTH_STRUCTURAL_SELECTOR = [
+            '[data-testid*="login" i]',
+            '[data-testid*="signin" i]',
+            '[data-testid*="sign-in" i]',
+            '[data-testid*="auth" i]',
+            '[data-testid*="onboarding" i]',
+            '[data-auth-screen]',
+            '[data-page="login"]',
+            '[data-page="signin"]',
+            '[data-page="auth"]',
+            'form[action*="login" i]',
+            'form[action*="signin" i]',
+            'form[action*="sign-in" i]',
+            'form[action*="auth" i]',
+            'input[type="password" i]',
+            'a[href*="accounts.google.com" i]',
+            'a[href*="/oauth" i]',
+            'a[href*="/signin" i]',
+            'a[href*="/login" i]'
+        ].join(', ');
+        const AUTH_EXPLICIT_PAGE_SELECTOR = [
+            '[data-auth-screen]',
+            '[data-page="login"]',
+            '[data-page="signin"]',
+            '[data-page="auth"]',
+            '[data-testid*="login-screen" i]',
+            '[data-testid*="auth-screen" i]',
+            '[data-testid*="sign-in-screen" i]',
+            '[data-testid*="signin-screen" i]',
+            'form[action*="login" i]',
+            'form[action*="signin" i]',
+            'form[action*="sign-in" i]',
+            'form[action*="auth" i]'
+        ].join(', ');
+        const PASSWORD_INPUT_SELECTOR = 'input[type="password" i]';
+        const LOGIN_FORM_SELECTOR = 'form[action*="login" i], form[action*="signin" i], form[action*="sign-in" i], form[action*="auth" i]';
+        const AUTH_ACTION_TEXT_RE = /\b(?:continue with google|sign in|log in|use business account|having trouble signing in)\b/i;
+
+        function findToolbarCluster() {
+            try {
+                return (
+                    document.querySelector('[data-testid="titlebar-more-actions"]')?.parentElement ||
+                    document.querySelector('[data-testid="install-editor"]')?.parentElement ||
+                    document.querySelector('#ag-rtl-toolbar-wrap')?.parentElement ||
+                    document.querySelector('[data-testid*="titlebar-actions"]')
+                );
+            } catch (_) {
+                return null;
+            }
+        }
+
+        function hasStrongWorkspaceChrome() {
+            try {
+                if (findToolbarCluster()) return true;
+                if (document.querySelector('[data-testid="conversation-view"]')) return true;
+                const editables = document.querySelectorAll('[contenteditable="true"]');
+                for (const el of editables) {
+                    if (!el.closest || !el.closest('[data-ag-ctx-ui]')) return true;
+                }
+            } catch (_) {}
+            return false;
+        }
+
+        function hasWorkspaceChrome() {
+            try {
+                if (hasStrongWorkspaceChrome()) return true;
+                if (document.querySelector('[role="navigation"]')) return true;
+            } catch (_) {}
+            return false;
+        }
+
+        function isLoginPasswordField(el, hasStrongChrome) {
+            if (!el || typeof el.matches !== 'function' || !el.matches(PASSWORD_INPUT_SELECTOR)) return false;
+            if (!hasStrongChrome) return true;
+            if (el.closest && el.closest(LOGIN_FORM_SELECTOR)) return true;
+            const form = el.closest ? el.closest('form') : null;
+            if (form && typeof form.querySelectorAll === 'function') {
+                const btns = form.querySelectorAll('button, input[type="submit"], [role="button"]');
+                for (const b of btns) {
+                    const aria = b.getAttribute ? (b.getAttribute('aria-label') || '') : '';
+                    const label = (aria + ' ' + (b.textContent || b.value || '')).replace(/\s+/g, ' ').trim();
+                    if (label && AUTH_ACTION_TEXT_RE.test(label)) return true;
+                }
+            }
+            return false;
+        }
+
+        function isAuthScreen() {
+            try {
+                const loc = (window.location.pathname || '') + (window.location.hash || '');
+                if (AUTH_ROUTE_RE.test(loc)) return true;
+
+                const hasStrongChrome = hasStrongWorkspaceChrome();
+                const hasChrome = hasStrongChrome || Boolean(document.querySelector('[role="navigation"]'));
+
+                const structNodes = document.querySelectorAll(AUTH_STRUCTURAL_SELECTOR);
+                for (const el of structNodes) {
+                    if (el.closest && el.closest('[data-ag-ctx-ui]')) continue;
+                    if (!hasChrome) return true;
+                    if (typeof el.matches === 'function' && el.matches(AUTH_EXPLICIT_PAGE_SELECTOR)) {
+                        return true;
+                    }
+                    if (isLoginPasswordField(el, hasStrongChrome)) {
+                        return true;
+                    }
+                }
+
+                if (!hasChrome) {
+                    const actionNodes = document.querySelectorAll('button, a, [role="button"]');
+                    for (const el of actionNodes) {
+                        if (el.closest && el.closest('[data-ag-ctx-ui]')) continue;
+                        const aria = el.getAttribute ? (el.getAttribute('aria-label') || '') : '';
+                        const label = (aria + ' ' + (el.textContent || '')).replace(/\s+/g, ' ').trim();
+                        if (label && AUTH_ACTION_TEXT_RE.test(label)) return true;
+                    }
+                }
+            } catch (_) {}
+            return false;
+        }
+
+        function hasAuthenticatedWorkspace() {
             try {
                 const root = document.getElementById('root');
                 if (!root || root.children.length === 0 || !document.body) return false;
-                return Boolean(
-                    document.querySelector('[role="navigation"]') ||
-                    document.querySelector('[role="main"]') ||
-                    document.querySelector('[contenteditable="true"]')
-                );
+                if (isAuthScreen()) return false;
+                return hasWorkspaceChrome();
             } catch (_) {
                 return false;
             }
@@ -1310,6 +1471,8 @@
         }
 
         let sawNonEmptyConvId = false;
+        let sawChatMessages = false;
+        let hasRouteTransitioned = false;
 
         function detectIsNewSessionUi(detectedConvId) {
             if (detectedConvId) return false;
@@ -1320,10 +1483,17 @@
                 if (document.querySelector('[data-testid*="new-session"], [data-testid*="empty-state"], [data-testid*="welcome"]')) {
                     return true;
                 }
-                if (hasAppShell()) {
+                if (hasAuthenticatedWorkspace()) {
                     const main = document.querySelector('[role="main"]') || document.body;
-                    const hasComposer = Boolean(main.querySelector('[contenteditable="true"], textarea'));
-                    if (hasComposer && !hasChatMessages(main)) return true;
+                    const hasMsgs = hasChatMessages(main);
+                    if (hasMsgs) {
+                        sawChatMessages = true;
+                        return false;
+                    }
+                    if (hasRouteTransitioned || sawChatMessages) {
+                        const hasComposer = Boolean(main.querySelector('[contenteditable="true"], textarea'));
+                        if (hasComposer) return true;
+                    }
                 }
             } catch (_) {}
             return false;
@@ -1383,7 +1553,6 @@
 
             const isMac = /Mac/i.test(navigator.userAgent || navigator.platform);
             const shortcutHint = isMac ? '\u2325C' : 'Alt+C';
-            const mountStartTime = Date.now();
 
             const wrap = document.createElement('div');
             wrap.id = 'ag-ctx-toolbar-wrap';
@@ -1424,26 +1593,112 @@
             });
             cmWatchScheme(() => [wrap, drawer]);
 
-            function findToolbarCluster() {
-                return (
-                    document.querySelector('[data-testid="titlebar-more-actions"]')?.parentElement ||
-                    document.querySelector('[data-testid="install-editor"]')?.parentElement ||
-                    document.querySelector('#ag-rtl-toolbar-wrap')?.parentElement ||
-                    document.querySelector('[data-testid*="titlebar-actions"]')
-                );
+            function placeDrawer() {
+                if (!wrap.isConnected) {
+                    if (drawer.classList.contains('open')) setDrawerOpen(false);
+                    return;
+                }
+                const rect = btn.getBoundingClientRect();
+                drawer.style.top = (rect.bottom + 6) + 'px';
+                drawer.style.right = Math.max(8, window.innerWidth - rect.right) + 'px';
+            }
+
+            function setDrawerOpen(next) {
+                const open = next !== undefined ? next : !drawer.classList.contains('open');
+                if (open) {
+                    if (!hasAuthenticatedWorkspace() || !wrap.isConnected) return;
+                    if (!drawer.parentElement && document.body) {
+                        document.body.appendChild(drawer);
+                    }
+                    try {
+                        window.dispatchEvent(new CustomEvent('ag-mod-drawer-open', { detail: { id: 'ctx' } }));
+                    } catch (_) {}
+                    placeDrawer();
+                    requestPoll();
+                } else {
+                    view.closeComboboxes();
+                }
+                drawer.classList.toggle('open', open);
+                btn.setAttribute('aria-expanded', String(open));
+            }
+
+            let authShellSince = null;
+            let floatingFallbackTimer = null;
+
+            function clearFloatingFallbackTimer() {
+                if (floatingFallbackTimer !== null) {
+                    clearTimeout(floatingFallbackTimer);
+                    floatingFallbackTimer = null;
+                }
+            }
+
+            function hideUiForUnauthenticated() {
+                authShellSince = null;
+                clearFloatingFallbackTimer();
+                if (drawer.classList.contains('open')) {
+                    setDrawerOpen(false);
+                } else {
+                    view.closeComboboxes();
+                }
+                wrap.classList.remove('ag-ctx-floating');
+                if (wrap.parentElement) {
+                    wrap.parentElement.removeChild(wrap);
+                }
+                if (drawer.parentElement) {
+                    drawer.parentElement.removeChild(drawer);
+                }
             }
 
             function attachUi() {
+                if (!hasAuthenticatedWorkspace()) {
+                    hideUiForUnauthenticated();
+                    return;
+                }
+
+                const now = Date.now();
+                if (authShellSince === null) {
+                    authShellSince = now;
+                }
+
                 const cluster = findToolbarCluster();
                 if (cluster) {
+                    authShellSince = now;
+                    clearFloatingFallbackTimer();
                     if (wrap.parentElement !== cluster) {
                         wrap.classList.remove('ag-ctx-floating');
                         cluster.appendChild(wrap);
                     }
-                } else if (!wrap.parentElement && (Date.now() - mountStartTime) > 3000 && document.body) {
-                    wrap.classList.add('ag-ctx-floating');
-                    document.body.appendChild(wrap);
+                    if (drawer.classList.contains('open')) {
+                        placeDrawer();
+                    }
+                } else {
+                    const elapsed = now - authShellSince;
+                    if (elapsed > 3000 && document.body) {
+                        clearFloatingFallbackTimer();
+                        if (wrap.parentElement !== document.body || !wrap.classList.contains('ag-ctx-floating')) {
+                            wrap.classList.add('ag-ctx-floating');
+                            document.body.appendChild(wrap);
+                        }
+                        if (drawer.classList.contains('open')) {
+                            placeDrawer();
+                        }
+                    } else {
+                        if (wrap.classList.contains('ag-ctx-floating') && wrap.parentElement) {
+                            wrap.classList.remove('ag-ctx-floating');
+                            wrap.parentElement.removeChild(wrap);
+                        }
+                        if (!wrap.isConnected && drawer.classList.contains('open')) {
+                            setDrawerOpen(false);
+                        }
+                        if (floatingFallbackTimer === null) {
+                            floatingFallbackTimer = setTimeout(() => {
+                                floatingFallbackTimer = null;
+                                attachUi();
+                            }, Math.max(50, 3050 - elapsed));
+                        }
+                    }
                 }
+
                 if (!document.getElementById('ag-ctx-drawer') && document.body) {
                     document.body.appendChild(drawer);
                 }
@@ -1460,69 +1715,15 @@
             window.__agCtxReceive = (payload) => applyPayload(payload);
             applyPayload(latestData);
 
-            let mutScheduled = false;
-            const observer = new MutationObserver(() => {
-                if (mutScheduled) return;
-                mutScheduled = true;
-                requestAnimationFrame(() => {
-                    mutScheduled = false;
-                    attachUi();
-                });
-            });
-            if (document.body) {
-                observer.observe(document.body, { childList: true, subtree: true });
-            }
-
-            function placeDrawer() {
-                const rect = btn.getBoundingClientRect();
-                drawer.style.top = (rect.bottom + 6) + 'px';
-                drawer.style.right = Math.max(8, window.innerWidth - rect.right) + 'px';
-            }
-
-            function setDrawerOpen(next) {
-                const open = next !== undefined ? next : !drawer.classList.contains('open');
-                if (open) {
-                    placeDrawer();
-                    requestPoll();
-                } else {
-                    view.closeComboboxes();
-                }
-                drawer.classList.toggle('open', open);
-                btn.setAttribute('aria-expanded', String(open));
-            }
-
-            btn.addEventListener('click', (e) => {
-                e.stopPropagation();
-                setDrawerOpen();
-            });
-            drawer.addEventListener('click', (e) => e.stopPropagation());
-            document.addEventListener('click', (e) => {
-                if (drawer.classList.contains('open') && !drawer.contains(e.target) && !btn.contains(e.target)) {
-                    setDrawerOpen(false);
-                }
-            });
-            document.addEventListener('keydown', (e) => {
-                if (e.key === 'Escape' && drawer.classList.contains('open')) {
-                    if (view.hasOpenCombobox()) return;
-                    setDrawerOpen(false);
-                    btn.focus({ preventScroll: true });
-                    return;
-                }
-                if (e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && e.code === 'KeyC') {
-                    e.preventDefault();
-                    setDrawerOpen();
-                }
-            }, true);
-            window.addEventListener('resize', () => {
-                if (drawer.classList.contains('open')) placeDrawer();
-            });
-
             let lastDetectedConvId = detectRendererConvId();
             if (lastDetectedConvId) sawNonEmptyConvId = true;
             let lastNewSessionUi = detectIsNewSessionUi(lastDetectedConvId);
             let lastDomModelsSig = '';
 
             function checkRoute(isTransition) {
+                attachUi();
+                if (!hasAuthenticatedWorkspace()) return;
+                if (isTransition) hasRouteTransitioned = true;
                 const id = detectRendererConvId();
                 if (id) sawNonEmptyConvId = true;
                 const isNew = detectIsNewSessionUi(id);
@@ -1536,6 +1737,55 @@
                     requestPoll({ detectedConvId: id, isNewSessionUi: isNew, domModels, routeTransition });
                 }
             }
+
+            let mutScheduled = false;
+            const observer = new MutationObserver(() => {
+                if (mutScheduled) return;
+                mutScheduled = true;
+                requestAnimationFrame(() => {
+                    mutScheduled = false;
+                    attachUi();
+                    if (lastNewSessionUi || !lastDetectedConvId || !sawChatMessages) {
+                        checkRoute(false);
+                    }
+                });
+            });
+            if (document.body) {
+                observer.observe(document.body, { childList: true, subtree: true });
+            }
+
+            btn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                setDrawerOpen();
+            });
+            drawer.addEventListener('click', (e) => e.stopPropagation());
+            document.addEventListener('pointerdown', (e) => {
+                if (drawer.classList.contains('open') && !drawer.contains(e.target) && !btn.contains(e.target)) {
+                    setDrawerOpen(false);
+                }
+            }, true);
+            window.addEventListener('ag-mod-drawer-open', (e) => {
+                const otherId = e && e.detail ? e.detail.id : '';
+                if (otherId !== 'ctx' && drawer.classList.contains('open')) {
+                    setDrawerOpen(false);
+                }
+            });
+            document.addEventListener('keydown', (e) => {
+                if (e.key === 'Escape' && drawer.classList.contains('open')) {
+                    if (view.hasOpenCombobox()) return;
+                    setDrawerOpen(false);
+                    btn.focus({ preventScroll: true });
+                    return;
+                }
+                if (e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && e.code === 'KeyC') {
+                    if (!hasAuthenticatedWorkspace() || !wrap.isConnected) return;
+                    e.preventDefault();
+                    setDrawerOpen();
+                }
+            }, true);
+            window.addEventListener('resize', () => {
+                if (drawer.classList.contains('open')) placeDrawer();
+            });
 
             window.__agCtxCheckRoute = (isTransition) => checkRoute(Boolean(isTransition));
 
@@ -1570,7 +1820,7 @@
 
         function tryBoot() {
             if (mounted) return;
-            if (hasAppShell()) {
+            if (hasAuthenticatedWorkspace()) {
                 mounted = true;
                 if (bootTimer) clearInterval(bootTimer);
                 if (bootObserver) {
@@ -1609,8 +1859,13 @@
     let manualAnchorConvId = null;
     let lastFingerprint = '';
     let pollTimer = null;
+    let bootstrapTimer = null;
 
     function stopPolling() {
+        if (bootstrapTimer) {
+            clearImmediate(bootstrapTimer);
+            bootstrapTimer = null;
+        }
         if (pollTimer) {
             clearInterval(pollTimer);
             pollTimer = null;
@@ -1622,6 +1877,49 @@
     }
     if (typeof targetContents.once === 'function') {
         targetContents.once('destroyed', stopPolling);
+    }
+
+    function buildBootstrapPayload(cfg) {
+        const defProf = (analyzer && typeof analyzer.resolveModelProfile === 'function')
+            ? analyzer.resolveModelProfile(
+                cfg && cfg.modelOverride && cfg.modelOverride !== 'auto' ? cfg.modelOverride : 'auto',
+                cfg && cfg.customModels
+            )
+            : {
+                id: 'auto',
+                displayName: 'Auto',
+                family: 'gemini',
+                contextLimit: 1000000,
+                compactionLimit: 500000,
+                attentionThreshold: 150000,
+                tierLabel: '1M',
+                isDualPhase: false
+            };
+        const defaultModel = {
+            id: defProf.id,
+            displayName: defProf.displayName,
+            family: defProf.family,
+            contextLimit: defProf.contextLimit,
+            compactionLimit: defProf.compactionLimit || Math.round(defProf.contextLimit * 0.5),
+            attentionThreshold: defProf.attentionThreshold,
+            tierLabel: defProf.tierLabel,
+            isDualPhase: Boolean(defProf.isDualPhase)
+        };
+        const builtinCatalog = (coreModule && Array.isArray(coreModule.MODEL_CATALOG))
+            ? coreModule.MODEL_CATALOG.map((m) => ({ ...m, source: 'builtin' }))
+            : [];
+        return {
+            config: cfg,
+            sessionState: 'loading',
+            resolvedBy: 'bootstrap',
+            targetConversationId: '',
+            hostConversationId: '',
+            defaultModel,
+            modelCatalog: builtinCatalog,
+            discoveredModels: builtinCatalog,
+            recentConversations: [],
+            analysis: null
+        };
     }
 
     function buildPayload(cfg, rendererConvId, isNewSessionUi, domModels) {
@@ -1677,12 +1975,20 @@
         } catch (_) {}
     }
 
+    function extractConsoleMessage(eventOrDetails, args) {
+        if (eventOrDetails && typeof eventOrDetails === 'object' && typeof eventOrDetails.message === 'string') {
+            return eventOrDetails.message;
+        }
+        if (Array.isArray(args) && typeof args[1] === 'string') {
+            return args[1];
+        }
+        return '';
+    }
+
     targetContents.on('console-message', (eventOrDetails, ...args) => {
         if (!settingsStore || !coreModule || !isLocalAppUrl(targetContents.getURL())) return;
-        const msg = (args.length === 0 && eventOrDetails && typeof eventOrDetails === 'object')
-            ? eventOrDetails.message
-            : args[1];
-        if (typeof msg !== 'string') return;
+        const msg = extractConsoleMessage(eventOrDetails, args);
+        if (typeof msg !== 'string' || !msg) return;
 
         if (msg.startsWith(SAVE_PREFIX)) {
             try {
@@ -1761,8 +2067,8 @@
         if (!settingsStore || !isLocalAppUrl(targetContents.getURL())) return;
         try {
             const initialCfg = settingsStore.readSettings();
-            const initialPayload = buildPayload(initialCfg, lastRendererConvId, lastRendererIsNewSession, lastDomModels);
-            lastFingerprint = computeFingerprint(initialCfg, lastRendererConvId, lastRendererIsNewSession, lastDomModels);
+            const initialPayload = buildBootstrapPayload(initialCfg);
+            lastFingerprint = '';
 
             stopPolling();
             pollTimer = setInterval(() => pushUpdate(false), 1500);
@@ -1773,9 +2079,566 @@
             targetContents.executeJavaScript(
                 `(${clientMain.toString()})(${JSON.stringify(initialPayload)}, ${JSON.stringify(SAVE_PREFIX)}, ${JSON.stringify(POLL_PREFIX)});`
             ).catch((err) => console.error('Failed to inject Context Monitor runtime:', err));
+
+            bootstrapTimer = setImmediate(() => {
+                bootstrapTimer = null;
+                pushUpdate(true);
+            });
+            if (bootstrapTimer && typeof bootstrapTimer.unref === 'function') {
+                bootstrapTimer.unref();
+            }
         } catch (err) {
             console.error('Failed to initialize Context Monitor:', err);
         }
     });
+
+    (function installAutoPatchUpdateHook() {
+        if (globalThis.__agAutoPatchHookInstalled) return;
+        let electronMod = null;
+        try { electronMod = require('electron'); } catch (_) {}
+        if (!electronMod || !electronMod.app || typeof electronMod.app.on !== 'function') return;
+        globalThis.__agAutoPatchHookInstalled = true;
+
+        const cryptoMod = require('crypto');
+        const childProcess = require('child_process');
+
+        function formatHookError(err) {
+            if (!err) return 'unknown_error';
+            const code = err.code ? `[${err.code}] ` : '';
+            const msg = err.message ? String(err.message) : String(err);
+            return `${code}${msg}`;
+        }
+
+        function logHookEvent(event, detail) {
+            const entry = Object.assign(
+                { ts: new Date().toISOString(), pid: process.pid, event },
+                detail || {}
+            );
+            let loggedToFile = false;
+            try {
+                const logPath = path.join(os.homedir(), '.antigravity-autopatch.log');
+                fs.appendFileSync(logPath, JSON.stringify(entry) + '\n', 'utf8');
+                loggedToFile = true;
+            } catch (logErr) {
+                try {
+                    console.error('[antigravity-autopatch]', event, entry, formatHookError(logErr));
+                } catch (_) {}
+            }
+            if (loggedToFile && event.indexOf('ERROR') !== -1) {
+                try {
+                    console.error('[antigravity-autopatch]', event, detail && detail.error ? detail.error : '');
+                } catch (_) {}
+            }
+        }
+
+        function getRawFs() {
+            try {
+                const ofs = require('original-fs');
+                if (ofs && typeof ofs.readFileSync === 'function') return ofs;
+            } catch (_) {}
+            return null;
+        }
+
+        function asarExistsSync(targetPath) {
+            const rawFs = getRawFs();
+            if (rawFs && typeof rawFs.existsSync === 'function') {
+                return rawFs.existsSync(targetPath);
+            }
+            return fs.existsSync(targetPath);
+        }
+
+        function computeAsarSha256Safe(targetPath) {
+            const rawFs = getRawFs();
+            if (rawFs) {
+                try {
+                    return cryptoMod.createHash('sha256').update(rawFs.readFileSync(targetPath)).digest('hex');
+                } catch (err) {
+                    logHookEvent('HOOK_HASH_ERROR', { source: 'original-fs', asarPath: targetPath, error: formatHookError(err) });
+                    return '';
+                }
+            }
+            const hadNoAsar = Object.prototype.hasOwnProperty.call(process, 'noAsar');
+            const prevNoAsar = process.noAsar;
+            try {
+                process.noAsar = true;
+                return cryptoMod.createHash('sha256').update(fs.readFileSync(targetPath)).digest('hex');
+            } catch (err) {
+                logHookEvent('HOOK_HASH_ERROR', { source: 'fs-noAsar', asarPath: targetPath, error: formatHookError(err) });
+                return '';
+            } finally {
+                try {
+                    if (hadNoAsar) {
+                        process.noAsar = prevNoAsar;
+                    } else {
+                        delete process.noAsar;
+                    }
+                } catch (_) {
+                    try { process.noAsar = prevNoAsar; } catch (_) {}
+                }
+            }
+        }
+
+        function statPathSafe(targetPath) {
+            const rawFs = getRawFs();
+            if (rawFs && typeof rawFs.statSync === 'function') {
+                try { return rawFs.statSync(targetPath); } catch (_) { return null; }
+            }
+            if (/\.asar$/i.test(String(targetPath || ''))) {
+                const hadNoAsar = Object.prototype.hasOwnProperty.call(process, 'noAsar');
+                const prevNoAsar = process.noAsar;
+                try {
+                    process.noAsar = true;
+                    return fs.statSync(targetPath);
+                } catch (_) {
+                    return null;
+                } finally {
+                    try {
+                        if (hadNoAsar) process.noAsar = prevNoAsar;
+                        else delete process.noAsar;
+                    } catch (_) {
+                        try { process.noAsar = prevNoAsar; } catch (_) {}
+                    }
+                }
+            }
+            try { return fs.statSync(targetPath); } catch (_) { return null; }
+        }
+
+        function parseVersionParts(raw) {
+            if (typeof raw !== 'string') return null;
+            const trimmed = raw.trim().replace(/^v/i, '');
+            const m = /^(\d+(?:\.\d+){1,3})(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?$/.exec(trimmed);
+            if (!m) return null;
+            const core = m[1].split('.').map((n) => Number(n));
+            if (core.some((n) => !Number.isFinite(n) || n < 0)) return null;
+            const pre = m[2] ? m[2].split('.') : [];
+            return { core, pre };
+        }
+
+        function compareVersions(a, b) {
+            const pa = parseVersionParts(a);
+            const pb = parseVersionParts(b);
+            if (!pa || !pb) return null;
+            const len = Math.max(pa.core.length, pb.core.length);
+            for (let i = 0; i < len; i++) {
+                const va = i < pa.core.length ? pa.core[i] : 0;
+                const vb = i < pb.core.length ? pb.core[i] : 0;
+                if (va !== vb) return va > vb ? 1 : -1;
+            }
+            if (pa.pre.length === 0 && pb.pre.length === 0) return 0;
+            if (pa.pre.length === 0) return 1;
+            if (pb.pre.length === 0) return -1;
+            const preLen = Math.max(pa.pre.length, pb.pre.length);
+            for (let i = 0; i < preLen; i++) {
+                if (i >= pa.pre.length) return -1;
+                if (i >= pb.pre.length) return 1;
+                const sa = pa.pre[i];
+                const sb = pb.pre[i];
+                const na = /^\d+$/.test(sa) ? Number(sa) : null;
+                const nb = /^\d+$/.test(sb) ? Number(sb) : null;
+                if (na !== null && nb !== null) {
+                    if (na !== nb) return na > nb ? 1 : -1;
+                } else if (na !== null) {
+                    return -1;
+                } else if (nb !== null) {
+                    return 1;
+                } else if (sa !== sb) {
+                    return sa > sb ? 1 : -1;
+                }
+            }
+            return 0;
+        }
+
+        function extractVersionFromFilename(name) {
+            if (typeof name !== 'string') return '';
+            const base = path.basename(name).replace(/\.exe$/i, '');
+            const m = /(?:^|[-_ ])v?(\d+\.\d+\.\d+(?:\.\d+)?(?:-[0-9A-Za-z.-]+)?)(?=$|[-_ ])/.exec(base);
+            return m ? m[1] : '';
+        }
+
+        function readPeFileVersionSafe(filePath) {
+            const ioFs = getRawFs() || fs;
+            if (!ioFs || typeof ioFs.openSync !== 'function' || typeof ioFs.readSync !== 'function') return '';
+            let fd = -1;
+            try {
+                fd = ioFs.openSync(filePath, 'r');
+                const readSlice = (pos, len) => {
+                    if (pos < 0 || len <= 0 || len > 65536) return Buffer.alloc(0);
+                    const b = Buffer.alloc(len);
+                    const n = ioFs.readSync(fd, b, 0, len, pos);
+                    return b.subarray(0, n);
+                };
+                const dos = readSlice(0, 64);
+                if (dos.length < 64 || dos.readUInt16LE(0) !== 0x5a4d) return '';
+                const peOff = dos.readUInt32LE(60);
+                if (peOff < 64 || peOff > 1048576) return '';
+                const peHdr = readSlice(peOff, 24);
+                if (peHdr.length < 24 || peHdr.readUInt32LE(0) !== 0x00004550) return '';
+                const numSections = peHdr.readUInt16LE(6);
+                const optSize = peHdr.readUInt16LE(20);
+                if (numSections === 0 || numSections > 128 || optSize < 120 || optSize > 4096) return '';
+                const opt = readSlice(peOff + 24, optSize);
+                if (opt.length < 120) return '';
+                const magic = opt.readUInt16LE(0);
+                const rsrcEntryOff = magic === 0x20b ? 128 : (magic === 0x10b ? 112 : -1);
+                if (rsrcEntryOff < 0 || opt.length < rsrcEntryOff + 8) return '';
+                const rsrcRva = opt.readUInt32LE(rsrcEntryOff);
+                const rsrcSize = opt.readUInt32LE(rsrcEntryOff + 4);
+                if (!rsrcRva || !rsrcSize) return '';
+                const secTable = readSlice(peOff + 24 + optSize, numSections * 40);
+                if (secTable.length < numSections * 40) return '';
+                const sections = [];
+                for (let i = 0; i < numSections; i++) {
+                    const o = i * 40;
+                    sections.push({
+                        vsize: secTable.readUInt32LE(o + 8),
+                        va: secTable.readUInt32LE(o + 12),
+                        rawSize: secTable.readUInt32LE(o + 16),
+                        rawPtr: secTable.readUInt32LE(o + 20)
+                    });
+                }
+                const rvaToOff = (rva) => {
+                    for (const s of sections) {
+                        const span = Math.max(s.vsize, s.rawSize);
+                        if (rva >= s.va && rva < s.va + span) return s.rawPtr + (rva - s.va);
+                    }
+                    return -1;
+                };
+                const rsrcBaseOff = rvaToOff(rsrcRva);
+                if (rsrcBaseOff < 0) return '';
+                const readDirEntries = (dirRelOff) => {
+                    const hdr = readSlice(rsrcBaseOff + dirRelOff, 16);
+                    if (hdr.length < 16) return [];
+                    const total = hdr.readUInt16LE(12) + hdr.readUInt16LE(14);
+                    if (total === 0 || total > 1024) return [];
+                    const buf = readSlice(rsrcBaseOff + dirRelOff + 16, total * 8);
+                    const out = [];
+                    for (let i = 0; i < total && (i * 8 + 8) <= buf.length; i++) {
+                        out.push({ id: buf.readUInt32LE(i * 8), off: buf.readUInt32LE(i * 8 + 4) });
+                    }
+                    return out;
+                };
+                const verType = readDirEntries(0).find((e) => e.id === 16 && (e.off & 0x80000000));
+                if (!verType) return '';
+                const firstName = readDirEntries(verType.off & 0x7fffffff).find((e) => (e.off & 0x80000000));
+                if (!firstName) return '';
+                const firstLang = readDirEntries(firstName.off & 0x7fffffff).find((e) => !(e.off & 0x80000000));
+                if (!firstLang) return '';
+                const dataEntry = readSlice(rsrcBaseOff + firstLang.off, 16);
+                if (dataEntry.length < 16) return '';
+                const dataOff = rvaToOff(dataEntry.readUInt32LE(0));
+                const dataSize = Math.min(dataEntry.readUInt32LE(4), 65536);
+                if (dataOff < 0 || dataSize < 52) return '';
+                const verBuf = readSlice(dataOff, dataSize);
+                const sigIdx = verBuf.indexOf(Buffer.from([0xbd, 0x04, 0xef, 0xfe]));
+                if (sigIdx < 0 || sigIdx + 24 > verBuf.length) return '';
+                let ms = verBuf.readUInt32LE(sigIdx + 8);
+                let ls = verBuf.readUInt32LE(sigIdx + 12);
+                if (ms === 0 && ls === 0) {
+                    ms = verBuf.readUInt32LE(sigIdx + 16);
+                    ls = verBuf.readUInt32LE(sigIdx + 20);
+                }
+                if (ms === 0 && ls === 0) return '';
+                const maj = (ms >>> 16) & 0xffff;
+                const min = ms & 0xffff;
+                const pat = (ls >>> 16) & 0xffff;
+                const bld = ls & 0xffff;
+                return bld ? `${maj}.${min}.${pat}.${bld}` : `${maj}.${min}.${pat}`;
+            } catch (_) {
+                return '';
+            } finally {
+                if (fd !== -1) {
+                    try { ioFs.closeSync(fd); } catch (_) {}
+                }
+            }
+        }
+
+        function resolveCurrentAsarPath(runner) {
+            if (process.resourcesPath && asarExistsSync(path.join(process.resourcesPath, 'app.asar'))) {
+                return path.join(process.resourcesPath, 'app.asar');
+            }
+            return runner && runner.asarPath ? runner.asarPath : '';
+        }
+
+        function evaluatePendingUpdate() {
+            try {
+                const localAppData = process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local');
+                const updaterDir = path.join(localAppData, 'antigravity-updater');
+                const pendingDir = path.join(updaterDir, 'pending');
+                if (!fs.existsSync(pendingDir)) {
+                    return { shouldSpawn: false, shouldLogSkip: false, detail: {} };
+                }
+                const items = fs.readdirSync(pendingDir);
+                const exeItems = items.filter((name) => /\.exe$/i.test(name));
+                const hasUpdateInfo = items.some((name) => /^update-info\.json$/i.test(name));
+                if (exeItems.length === 0 && !hasUpdateInfo) {
+                    return { shouldSpawn: false, shouldLogSkip: false, detail: {} };
+                }
+
+                const runningVersion = typeof electronMod.app.getVersion === 'function'
+                    ? String(electronMod.app.getVersion() || '').trim()
+                    : '';
+
+                let infoVersion = '';
+                let infoFileName = '';
+                if (hasUpdateInfo) {
+                    try {
+                        const parsed = JSON.parse(fs.readFileSync(path.join(pendingDir, 'update-info.json'), 'utf8'));
+                        if (parsed && typeof parsed === 'object') {
+                            if (typeof parsed.version === 'string' && parseVersionParts(parsed.version)) {
+                                infoVersion = parsed.version.trim();
+                            }
+                            if (typeof parsed.fileName === 'string' && parsed.fileName.trim()) {
+                                infoFileName = path.basename(parsed.fileName.trim());
+                            }
+                        }
+                    } catch (_) {}
+                }
+
+                let installerName = '';
+                let installerPath = '';
+                if (infoFileName && /\.exe$/i.test(infoFileName)) {
+                    const candidate = path.join(pendingDir, infoFileName);
+                    if (fs.existsSync(candidate)) {
+                        installerName = infoFileName;
+                        installerPath = candidate;
+                    } else {
+                        return {
+                            shouldSpawn: false,
+                            shouldLogSkip: true,
+                            detail: {
+                                reason: 'missing_pending_installer',
+                                expectedFile: infoFileName,
+                                runningVersion
+                            }
+                        };
+                    }
+                }
+                if (!installerPath && exeItems.length > 0) {
+                    const sorted = exeItems
+                        .map((name) => {
+                            const full = path.join(pendingDir, name);
+                            const st = statPathSafe(full);
+                            return { name, full, mtimeMs: st ? st.mtimeMs : 0 };
+                        })
+                        .sort((a, b) => b.mtimeMs - a.mtimeMs);
+                    installerName = sorted[0].name;
+                    installerPath = sorted[0].full;
+                }
+
+                if (!installerPath && !infoVersion) {
+                    return {
+                        shouldSpawn: false,
+                        shouldLogSkip: true,
+                        detail: {
+                            reason: 'missing_pending_installer',
+                            runningVersion
+                        }
+                    };
+                }
+
+                let pendingVersion = '';
+                let versionSource = '';
+                if (infoVersion) {
+                    pendingVersion = infoVersion;
+                    versionSource = 'update-info';
+                } else if (installerPath) {
+                    const peVer = readPeFileVersionSafe(installerPath);
+                    if (peVer && parseVersionParts(peVer)) {
+                        pendingVersion = peVer;
+                        versionSource = 'pe-version';
+                    } else {
+                        const fnVer = extractVersionFromFilename(installerName);
+                        if (fnVer && parseVersionParts(fnVer)) {
+                            pendingVersion = fnVer;
+                            versionSource = 'filename';
+                        }
+                    }
+                }
+
+                if (pendingVersion && runningVersion) {
+                    const cmp = compareVersions(pendingVersion, runningVersion);
+                    if (cmp !== null) {
+                        if (cmp > 0) {
+                            return {
+                                shouldSpawn: true,
+                                shouldLogSkip: false,
+                                detail: {
+                                    reason: 'newer_pending_version',
+                                    pendingVersion,
+                                    runningVersion,
+                                    source: versionSource,
+                                    file: installerName
+                                }
+                            };
+                        }
+                        return {
+                            shouldSpawn: false,
+                            shouldLogSkip: true,
+                            detail: {
+                                reason: cmp === 0 ? 'stale_equal_version' : 'stale_older_version',
+                                pendingVersion,
+                                runningVersion,
+                                source: versionSource,
+                                file: installerName
+                            }
+                        };
+                    }
+                }
+
+                if (installerPath) {
+                    const pendingStat = statPathSafe(installerPath);
+                    const promotedStat = statPathSafe(path.join(updaterDir, 'installer.exe'));
+                    if (pendingStat && promotedStat &&
+                        pendingStat.size === promotedStat.size &&
+                        Math.abs(pendingStat.mtimeMs - promotedStat.mtimeMs) <= 2000) {
+                        return {
+                            shouldSpawn: false,
+                            shouldLogSkip: true,
+                            detail: {
+                                reason: 'stale_already_promoted',
+                                pendingVersion,
+                                runningVersion,
+                                file: installerName
+                            }
+                        };
+                    }
+                    const runner = resolveRepatchRunner();
+                    const asarPath = resolveCurrentAsarPath(runner);
+                    const asarStat = asarPath ? statPathSafe(asarPath) : null;
+                    if (pendingStat && asarStat && pendingStat.mtimeMs <= asarStat.mtimeMs) {
+                        return {
+                            shouldSpawn: false,
+                            shouldLogSkip: true,
+                            detail: {
+                                reason: 'stale_older_than_asar',
+                                pendingVersion,
+                                runningVersion,
+                                file: installerName
+                            }
+                        };
+                    }
+                    if (pendingStat) {
+                        return {
+                            shouldSpawn: true,
+                            shouldLogSkip: false,
+                            detail: {
+                                reason: 'fresh_unversioned_pending',
+                                pendingVersion,
+                                runningVersion,
+                                file: installerName
+                            }
+                        };
+                    }
+                }
+
+                return {
+                    shouldSpawn: false,
+                    shouldLogSkip: true,
+                    detail: {
+                        reason: 'unverifiable_pending',
+                        pendingVersion,
+                        runningVersion,
+                        file: installerName
+                    }
+                };
+            } catch (err) {
+                logHookEvent('HOOK_PENDING_CHECK_ERROR', { error: formatHookError(err) });
+                return { shouldSpawn: false, shouldLogSkip: false, detail: {} };
+            }
+        }
+
+        function resolveRepatchRunner() {
+            try {
+                const regPath = path.join(os.homedir(), '.antigravity-mods-registry.json');
+                if (!fs.existsSync(regPath)) return null;
+                const reg = JSON.parse(fs.readFileSync(regPath, 'utf8'));
+                if (!reg || typeof reg !== 'object' || !reg.mods || typeof reg.mods !== 'object') return null;
+                const entries = Object.values(reg.mods)
+                    .filter((m) => m && typeof m === 'object' && typeof m.nodePath === 'string' && typeof m.patcherPath === 'string')
+                    .sort((a, b) => (Number(a.order) || 50) - (Number(b.order) || 50));
+                for (const m of entries) {
+                    const repatcher = typeof m.repatcherPath === 'string' && path.isAbsolute(m.repatcherPath)
+                        ? m.repatcherPath
+                        : path.join(path.dirname(m.patcherPath), 'post-update-repatch.mjs');
+                    const nodeBase = path.basename(m.nodePath).toLowerCase();
+                    const repBase = path.basename(repatcher).toLowerCase();
+                    if ((nodeBase === 'node.exe' || nodeBase === 'node') && repBase === 'post-update-repatch.mjs' &&
+                        path.isAbsolute(m.nodePath) && fs.existsSync(m.nodePath) && fs.existsSync(repatcher)) {
+                        return { nodePath: m.nodePath, repatcherPath: repatcher, asarPath: reg.asarPath || '', exePath: reg.exePath || '' };
+                    }
+                }
+            } catch (err) {
+                logHookEvent('HOOK_RESOLVE_ERROR', { error: formatHookError(err) });
+            }
+            return null;
+        }
+
+        function triggerPostUpdateRepatch(reason) {
+            if (globalThis.__agAutoPatchSpawned) return;
+            const reasonStr = String(reason || 'update');
+            try {
+                if (!electronMod.app.isPackaged) return;
+                const runner = resolveRepatchRunner();
+                if (!runner) return;
+                const asarPath = resolveCurrentAsarPath(runner);
+                if (!asarPath || !asarExistsSync(asarPath)) return;
+                const exePath = (typeof process.execPath === 'string' && /antigravity/i.test(path.basename(process.execPath)))
+                    ? process.execPath
+                    : runner.exePath;
+                const prevHash = computeAsarSha256Safe(asarPath);
+                const prevVersion = typeof electronMod.app.getVersion === 'function' ? String(electronMod.app.getVersion() || '') : '';
+                const child = childProcess.spawn(
+                    runner.nodePath,
+                    [
+                        runner.repatcherPath,
+                        '--parent-pid', String(process.pid),
+                        '--asar', asarPath,
+                        '--prev-hash', prevHash,
+                        '--prev-version', prevVersion,
+                        '--exe', exePath || '',
+                        '--reason', reasonStr
+                    ],
+                    { detached: true, windowsHide: true, stdio: 'ignore' }
+                );
+                globalThis.__agAutoPatchSpawned = true;
+                if (child && typeof child.on === 'function') {
+                    child.on('error', (err) => {
+                        logHookEvent('HOOK_SPAWN_ERROR', {
+                            reason: reasonStr,
+                            nodePath: runner.nodePath,
+                            repatcherPath: runner.repatcherPath,
+                            error: formatHookError(err)
+                        });
+                    });
+                }
+                if (child && typeof child.unref === 'function') child.unref();
+                logHookEvent('HOOK_SPAWNED', {
+                    reason: reasonStr,
+                    asarPath,
+                    prevVersion,
+                    prevHash: prevHash ? prevHash.slice(0, 12) : ''
+                });
+            } catch (err) {
+                logHookEvent('HOOK_TRIGGER_ERROR', {
+                    reason: reasonStr,
+                    error: formatHookError(err)
+                });
+            }
+        }
+
+        if (electronMod.autoUpdater && typeof electronMod.autoUpdater.on === 'function') {
+            electronMod.autoUpdater.on('before-quit-for-update', () => triggerPostUpdateRepatch('before-quit-for-update'));
+        }
+        electronMod.app.on('will-quit', () => {
+            if (globalThis.__agAutoPatchSpawned || !electronMod.app.isPackaged) return;
+            const pending = evaluatePendingUpdate();
+            if (pending.shouldSpawn) {
+                triggerPostUpdateRepatch('will-quit-pending');
+            } else if (pending.shouldLogSkip && !globalThis.__agAutoPatchSkipLogged) {
+                globalThis.__agAutoPatchSkipLogged = true;
+                logHookEvent('HOOK_SKIP_STALE_PENDING', pending.detail);
+            }
+        });
+    })();
 })(win);
 /* END ANTIGRAVITY CONTEXT MONITOR */

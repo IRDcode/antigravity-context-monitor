@@ -22,18 +22,21 @@ Google Antigravity は `Orchestrator` モードで Planning / Execution モデ�
 
 ## v2.0.0 の主な機能
 
-- **Antigravity Desktop `v2.34.0` 対応マルチアンカーパッチャー:** `loadHubWindowUrl`（`v2.34.0+`）および旧 `loadURL` フックに両対応し、`SHA-256` ペイロード検証により `--if-needed` で自動アップグレードします。
+- **Antigravity Desktop `v2.40.0` 実機検証済み（マルチアンカー互換）:** **`v2.40.0`** で実機動作確認済み、`v2.32.x`–`v2.40.0` に対応（`loadHubWindowUrl` および旧 `loadURL` フック）。`SHA-256` ペイロード検証により `--if-needed` で自動アップグレードします。
 - **正確な API 実測 + 自動圧縮（`CHECKPOINT`）ガード:** 最新の `PLANNER_RESPONSE`（`input_tokens + cache_read_tokens + output_tokens`）から実使用量を算出。ブラウザチェックポイントや `step_index` 巻き戻し（`Rewinds`）と本物の自動圧縮（`Compacts`・履歴付き）を厳密に区別し、圧縮閾値（`1M` は `~500k`、`claude-1m_840k` は `840k`、`200k`/`128k` は `85%`）と警告スライダー（`30–95%`）を提供します。
 - **36公式モデル内蔵 + 自動検出 + カスタム上限:** `GPT-OSS 120B/20B`（`128k`）、`Claude 5.5`（`200k` / `Max`・動的 `1M`/`840k`）、`Gemini 4 Neon/Carbon/Hydrogen/Argon`、`Gemini 3.x`、各種 `Orchestrator`（`1M`）を収録。将来のモデルもログと UI から自動検出し、設定パネルから個別の上限をカスタマイズできます。
-- **カスタム Combobox・ネイティブ Light/Dark 同期・新規セッション対応:** ネイティブ `<select>` を廃止し検索可能な ARIA Combobox を採用。Antigravity 本体の Light / Dark テーマへ自動追従し、新規チャットでは過去ログへフォールバックせず `0 / <tier> · Ready` を表示します。
+- **カスタム Combobox・コールドスタート読み込み表示・Light/Dark 同期・ログイン保護:** ネイティブ `<select>` を廃止し検索可能な ARIA Combobox を採用。Antigravity 本体の Light / Dark テーマへ自動追従し、コールドスタート時は偽のゼロではなく読み込み状態（`Ctx —` / `Syncing…`）を表示し、本物の新規チャットのみ `0 / <tier> · Ready` を表示します。ログイン画面では自動非表示になり、同時に開くドロワーは1つのみで、外側クリックまたは `Escape` で閉じます。
 - **7カテゴリ別トークン内訳と2つの統一UI:** `System & Rules`、`MCP Servers & Tools`、`Skills & Plugins`、`Files & Codebase`、`Terminal & Tasks`、`Chat Messages`、`Reasoning & Subagents` へ合計 100% 配分。タイトルバー常駐メーター（**`Alt+C`** / `⌥C`）と公式 `sidecar_sdk` サイドパネルで同一UIキットを共有します。
 
 ---
 
 ## クイックスタート (Windows)
 
-1. 本リポジトリをダウンロードし、**Node.js `>= 20.0.0`** が導入された環境で **`Launch-Antigravity-Context.bat`** を実行します。
-2. **`Diagnose-Antigravity-Context.bat`** でヘルスチェック、**`Restore-Antigravity-Context.bat`** で純正状態への完全復元が可能です。
+1. 本リポジトリをクローンまたはダウンロードし、**Node.js `>= 20.0.0`** が導入された環境で **`Launch-All-Antigravity-Mods.bat`** を実行します（Node `>= 20` 確認と `@electron/asar` 自動導入を含みます）。
+2. **単体動作と兄弟リポジトリ連携（6つのランチャーファイル）:** 単体クローンで親フォルダのラッパーに依存せずそのまま動作します（`Launch-All-Antigravity-Mods.bat`、`Diagnose-All-Antigravity-Mods.bat`、`Restore-All-Antigravity-Mods.bat`、`Enable-AutoPatch.bat`、`Disable-AutoPatch.bat`、`launch-all-antigravity-mods.ps1`）。隣に兄弟リポジトリ **`antigravity-persian-rtl`**（`antigravity-rtl`）がある場合は、両方を自動検出し、レジストリ順（RTL → Context Monitor）で同時に管理します。
+3. **`Diagnose-All-Antigravity-Mods.bat`** でヘルスチェック（`doctor`）、**`Restore-All-Antigravity-Mods.bat`** で純正状態への完全復元が可能です。
+4. **自動再パッチと任意のフォールバック層:** パッチ適用時に Electron 更新フック（`before-quit-for-update` / `will-quit`）およびバックグラウンド再パッチャー（`src/post-update-repatch.mjs`）が組み込まれます（実際の NSIS 更新サイクルでの最終実証は次回の公式更新時となります）。サイレントショートカットおよび `AtLogon` タスクのフォールバック層は**既定でオフ（任意）**であり、**`Enable-AutoPatch.bat`**（任意 `--with-logon-task`）でのみ有効化、**`Disable-AutoPatch.bat`** で無効化できます。
+5. ショートカット: **`Alt+C`**（`⌥C`）で Context Monitor を開閉（外側クリックまたは **`Escape`** で閉じます）。`antigravity-persian-rtl` 併用時は同時に1つのドロワーのみ開き、**`Alt+R`** で RTL ドロワー開閉・**`Alt+Shift+R`** で RTL の即時切り替えが可能です。
 
 ## CLI コマンド (Windows / macOS / Linux)
 
@@ -43,8 +46,11 @@ npm run doctor                 # 非破壊ヘルスチェック
 npm run patch                  # app.asar パッチ適用 + Sidecar 同期
 npm run sync                   # Sidecar ファイルの即時同期
 npm run analyze -- --json      # CLI 上でコンテキスト解析結果を出力
+node src/patcher.mjs autopatch status
+node src/patcher.mjs autopatch enable   # 任意のサイレントショートカット層を有効化（--with-logon-task 追加可）
+node src/patcher.mjs autopatch disable  # サイレントショートカット層と AtLogon タスクを無効化
 npm run restore                # 純正状態へ復元
-npm test                       # 全13自動テストの実行
+npm test                       # 全30自動テストの実行
 ```
 
 ## ライセンス

@@ -25,7 +25,7 @@ jobs:
         shell: pwsh
         run: |
           $errors = $null
-          $null = [System.Management.Automation.Language.Parser]::ParseFile('launch-antigravity-context.ps1', [ref]$null, [ref]$errors)
+          $null = [System.Management.Automation.Language.Parser]::ParseFile('launch-all-antigravity-mods.ps1', [ref]$null, [ref]$errors)
           if ($errors.Count -gt 0) {
             $errors | ForEach-Object { Write-Error $_.ToString() }
             exit 1

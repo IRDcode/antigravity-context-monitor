@@ -48,8 +48,13 @@ function cmParseTokens(raw) {
   return Number.isInteger(n) ? n : null;
 }
 
+function cmNum(v) {
+  const n = Number(v);
+  return Number.isFinite(n) ? n : 0;
+}
+
 function cmClamp(v, lo, hi) {
-  return Math.min(hi, Math.max(lo, Number(v) || 0));
+  return Math.min(hi, Math.max(lo, cmNum(v)));
 }
 
 function cmSetHtml(el, html) {
@@ -128,7 +133,7 @@ function createCombobox(host, cfg) {
   host.classList.add('cm-cb');
   host.innerHTML =
     '<button type="button" class="cm-cb-trigger" role="combobox" aria-haspopup="listbox" aria-expanded="false" aria-controls="' + uid + '-list"' +
-      (cfg.labelId ? ' aria-labelledby="' + cfg.labelId + ' ' + uid + '-val"' : ' aria-label="' + cmEsc(cfg.ariaLabel || '') + '"') + '>' +
+      (cfg.labelId ? ' aria-labelledby="' + cmEsc(cfg.labelId) + ' ' + uid + '-val"' : ' aria-label="' + cmEsc(cfg.ariaLabel || '') + '"') + '>' +
       '<span class="cm-cb-main"><span class="cm-cb-val" id="' + uid + '-val"></span><span class="cm-cb-badge" hidden></span></span>' +
       '<span class="cm-cb-tag" hidden></span>' +
       '<svg class="cm-cb-chev" viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path d="M3 4.5 6 7.5 9 4.5" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>' +
@@ -508,7 +513,8 @@ function createMonitorView(root, io) {
     el['cc-msg'].classList.toggle('err', Boolean(isErr));
   }
   function customMap() {
-    return Object.assign({}, (data && data.config && data.config.customModels) || {});
+    const raw = data && typeof data === 'object' && data.config && typeof data.config === 'object' ? data.config.customModels : null;
+    return (raw && typeof raw === 'object' && !Array.isArray(raw)) ? Object.assign({}, raw) : {};
   }
   for (const n of ['cc-model', 'cc-ctx', 'cc-cmp']) {
     el[n].addEventListener('input', () => {
@@ -576,44 +582,48 @@ function createMonitorView(root, io) {
         ? 'Auto \u00B7 Active Session'
         : (d.resolvedBy === 'manual' ? 'Auto \u00B7 Follow Live' : 'Auto \u00B7 Latest Active'));
     const opts = [{ value: 'auto', label: autoLabel, badge: 'Live', group: 'Follow' }];
-    const recent = d.recentConversations || [];
+    const rawRecent = Array.isArray(d.recentConversations) ? d.recentConversations : [];
+    const recent = rawRecent.filter((r) => r && typeof r === 'object' && typeof r.conversationId === 'string' && r.conversationId);
     for (const r of recent) {
       const warn = r.zone === 'OVERFLOW' || r.zone === 'CRITICAL' || r.compactionWarning === 'IMMINENT'
         ? 'bad'
         : (r.zone === 'ATTENTION_WARN' || r.compactionWarning === 'APPROACHING' ? 'warn' : 'ok');
+      const rTier = typeof r.tierLabel === 'string' && r.tierLabel ? r.tierLabel : '\u2013';
+      const rCompacts = cmNum(r.compactionEvents);
       opts.push({
         value: r.conversationId,
-        label: r.title || r.conversationId.slice(0, 8),
-        sub: (r.pendingFirstResponse ? 'pending' : cmFmtTok(r.activeTokens) + ' / ' + r.tierLabel + ' \u00B7 ' + r.usedPct + '%') +
-          (r.compactionEvents ? ' \u00B7 ' + r.compactionEvents + (r.compactionEvents === 1 ? ' compact' : ' compacts') : ''),
-        tag: r.tierLabel,
+        label: (typeof r.title === 'string' && r.title) || r.conversationId.slice(0, 8),
+        sub: (r.pendingFirstResponse ? 'pending' : cmFmtTok(r.activeTokens) + ' / ' + rTier + ' \u00B7 ' + cmNum(r.usedPct) + '%') +
+          (rCompacts ? ' \u00B7 ' + rCompacts + (rCompacts === 1 ? ' compact' : ' compacts') : ''),
+        tag: rTier,
         tone: warn,
         group: 'Recent Sessions'
       });
     }
-    const cur = cfg.selectedConvId || 'auto';
+    const cur = typeof cfg.selectedConvId === 'string' && cfg.selectedConvId ? cfg.selectedConvId : 'auto';
     let display;
     if (cur === 'auto') {
       display = { label: autoLabel, badge: 'Live' };
     } else {
       const hit = recent.find((r) => r.conversationId === cur);
       if (!hit) opts.push({ value: cur, label: cur.slice(0, 8), sub: 'not in recent list', group: 'Recent Sessions' });
-      display = { label: hit ? (hit.title || cur.slice(0, 8)) : cur.slice(0, 8), tag: hit ? hit.tierLabel : '' };
+      display = { label: hit ? ((typeof hit.title === 'string' && hit.title) || cur.slice(0, 8)) : cur.slice(0, 8), tag: hit && typeof hit.tierLabel === 'string' ? hit.tierLabel : '' };
     }
     return { opts, value: cur, display };
   }
 
   function modelOptions(d, cfg) {
-    const a = d.analysis;
-    const dm = d.defaultModel || {};
-    const detected = (a && a.detectedModel) || dm;
-    const catalog = d.discoveredModels || d.modelCatalog || [];
+    const a = (d.analysis && typeof d.analysis === 'object' && !Array.isArray(d.analysis)) ? d.analysis : null;
+    const dm = (d.defaultModel && typeof d.defaultModel === 'object' && !Array.isArray(d.defaultModel)) ? d.defaultModel : {};
+    const detected = (a && a.detectedModel && typeof a.detectedModel === 'object') ? a.detectedModel : dm;
+    const rawCatalog = Array.isArray(d.discoveredModels) ? d.discoveredModels : (Array.isArray(d.modelCatalog) ? d.modelCatalog : []);
+    const catalog = rawCatalog.filter((m) => m && typeof m === 'object' && typeof m.id === 'string' && m.id);
     const opts = [{
       value: 'auto',
-      label: detected.displayName || 'Auto',
+      label: (typeof detected.displayName === 'string' && detected.displayName) || 'Auto',
       badge: 'Auto-Detect',
       sub: detected.compactionLimit ? 'compact @ ' + cmFmtTok(detected.compactionLimit) : '',
-      tag: detected.tierLabel || '',
+      tag: typeof detected.tierLabel === 'string' ? detected.tierLabel : '',
       group: 'Follow'
     }];
     const byFamily = {};
@@ -625,22 +635,22 @@ function createMonitorView(root, io) {
       for (const m of byFamily[fam] || []) {
         opts.push({
           value: m.id,
-          label: m.displayName,
+          label: (typeof m.displayName === 'string' && m.displayName) || m.id,
           badge: m.source === 'custom' ? 'Custom' : (m.source === 'transcript' || m.source === 'dom' ? 'Detected' : ''),
-          sub: 'compact @ ' + cmFmtTok(m.compactionLimit),
-          tag: m.tierLabel,
+          sub: m.compactionLimit ? 'compact @ ' + cmFmtTok(m.compactionLimit) : '',
+          tag: typeof m.tierLabel === 'string' ? m.tierLabel : '',
           group: title
         });
       }
     }
-    const cur = cfg.modelOverride || 'auto';
+    const cur = typeof cfg.modelOverride === 'string' && cfg.modelOverride ? cfg.modelOverride : 'auto';
     let display;
     if (cur === 'auto') {
-      display = { label: detected.displayName || 'Auto', badge: 'Auto-Detect', tag: detected.tierLabel || '' };
+      display = { label: (typeof detected.displayName === 'string' && detected.displayName) || 'Auto', badge: 'Auto-Detect', tag: typeof detected.tierLabel === 'string' ? detected.tierLabel : '' };
     } else {
       const hit = catalog.find((m) => sameModel(cur, m));
       if (hit) {
-        display = { label: hit.displayName, tag: hit.tierLabel };
+        display = { label: (typeof hit.displayName === 'string' && hit.displayName) || hit.id, tag: typeof hit.tierLabel === 'string' ? hit.tierLabel : '' };
         return { opts, value: hit.id, display };
       }
       opts.push({ value: cur, label: cur, sub: 'not in catalog', group: 'Custom' });
@@ -654,7 +664,7 @@ function createMonitorView(root, io) {
     if (a.compactionWarning && a.compactionWarning !== 'NONE') {
       const imminent = a.compactionWarning === 'IMMINENT';
       out.push('<div class="cm-banner ' + (imminent ? 'danger' : 'warn') + '"><b>' + (imminent ? 'Compacting Soon' : 'Approaching Compact') + '</b><span>' +
-        cmFmtTok(a.activeTokens) + ' / ' + cmFmtTok(a.compactionLimit) + ' \u00B7 ' + a.compactionPct + '% \u00B7 ~' + cmFmtTok(a.tokensUntilCompaction) + ' left</span></div>');
+        cmFmtTok(a.activeTokens) + ' / ' + cmFmtTok(a.compactionLimit) + ' \u00B7 ' + cmNum(a.compactionPct) + '% \u00B7 ~' + cmFmtTok(a.tokensUntilCompaction) + ' left</span></div>');
     }
     if (a.handoffAlert && a.handoffAlert.message) {
       const sev = a.handoffAlert.severity === 'danger' ? 'danger' : (a.handoffAlert.severity === 'warn' ? 'warn' : '');
@@ -671,42 +681,59 @@ function createMonitorView(root, io) {
   }
 
   function render() {
-    const d = data;
-    if (!d) return;
-    const cfg = d.config || {};
-    const a = d.analysis || null;
-    const dm = d.defaultModel || {};
+    const d = (data && typeof data === 'object' && !Array.isArray(data))
+      ? data
+      : { sessionState: 'error', error: 'Incomplete telemetry payload.' };
+    const cfg = (d.config && typeof d.config === 'object' && !Array.isArray(d.config)) ? d.config : {};
+    const dm = (d.defaultModel && typeof d.defaultModel === 'object' && !Array.isArray(d.defaultModel)) ? d.defaultModel : {};
+    const rawA = (d.analysis && typeof d.analysis === 'object' && !Array.isArray(d.analysis)) ? d.analysis : null;
+    const hasValidModel = Boolean(rawA && rawA.activeModel && typeof rawA.activeModel === 'object' && !Array.isArray(rawA.activeModel) && (Number(rawA.activeModel.contextLimit) > 0 || (typeof rawA.activeModel.displayName === 'string' && rawA.activeModel.displayName)));
+    const a = hasValidModel ? rawA : null;
     const model = a ? a.activeModel : dm;
-    const isNew = d.sessionState === 'empty_new';
-    const tier = model.tierLabel || '\u2013';
-    const ctxLimit = Number(model.contextLimit) || 0;
-    const focusTok = Number(model.attentionThreshold) || 0;
-    const compactTok = a ? a.compactionLimit : (Number(dm.compactionLimit) || 0);
+    const isError = d.sessionState === 'error' || Boolean(typeof d.error === 'string' && d.error) || (d.analysis != null && !a);
+    const errorMsg = (typeof d.error === 'string' && d.error)
+      ? d.error
+      : (d.analysis != null && !a ? 'Incomplete telemetry payload.' : 'Transcript telemetry unavailable or corrupt.');
+    const isLoading = !isError && d.sessionState === 'loading';
+    const isNew = !isError && d.sessionState === 'empty_new';
+    const tier = (typeof model.tierLabel === 'string' && model.tierLabel) || '\u2013';
+    const ctxLimit = cmNum(model.contextLimit);
+    const focusTok = cmNum(model.attentionThreshold);
+    const compactTok = a ? cmNum(a.compactionLimit) : cmNum(dm.compactionLimit);
     const pending = Boolean(a && a.pendingFirstResponse);
 
     let tone = 'idle';
     let status;
-    let usedTxt = '0';
+    let usedTxt = (isLoading || isError) ? '\u2014' : '0';
     let fillPct = 0;
     if (!a) {
-      status = isNew ? 'Ready' : 'Idle';
+      if (isError) {
+        tone = 'bad';
+        status = 'Error';
+      } else {
+        status = isLoading ? 'Syncing\u2026' : (isNew ? 'Ready' : 'Idle');
+      }
     } else if (pending) {
       status = 'Pending first response';
       usedTxt = '~' + cmFmtTok(a.estimatedPendingPromptTokens);
-      fillPct = ctxLimit ? cmClamp((a.estimatedPendingPromptTokens / ctxLimit) * 100, 0, 100) : 0;
+      fillPct = ctxLimit ? cmClamp((cmNum(a.estimatedPendingPromptTokens) / ctxLimit) * 100, 0, 100) : 0;
     } else {
       const danger = a.zone === 'OVERFLOW' || a.zone === 'CRITICAL' || a.compactionWarning === 'IMMINENT';
       const warn = a.zone === 'ATTENTION_WARN' || a.compactionWarning === 'APPROACHING';
       tone = danger ? 'bad' : (warn ? 'warn' : 'ok');
-      status = a.usedPct + '% \u00B7 ' + (CM_ZONE_LABEL[a.zone] || a.zone);
+      status = cmNum(a.usedPct) + '% \u00B7 ' + (CM_ZONE_LABEL[a.zone] || (typeof a.zone === 'string' && a.zone) || 'Optimal');
       usedTxt = cmFmtTok(a.activeTokens);
       fillPct = cmClamp(a.usedPct, 0, 100);
     }
 
-    cmSetText(el.phase, a ? (pending ? 'Pending' : String(a.phase || 'SINGLE').toLowerCase()) : (isNew ? 'New' : 'Idle'));
+    const aConvId = a && typeof a.conversationId === 'string' ? a.conversationId : '';
+    const aTitle = a && typeof a.title === 'string' && a.title ? a.title : (aConvId ? aConvId.slice(0, 8) : 'Session');
+    const aModelName = (model && typeof model.displayName === 'string' && model.displayName) || (model && typeof model.id === 'string' && model.id) || 'Unknown Model';
+
+    cmSetText(el.phase, a ? (pending ? 'Pending' : String(a.phase || 'SINGLE').toLowerCase()) : (isError ? 'Error' : (isLoading ? 'Sync' : (isNew ? 'New' : 'Idle'))));
     cmSetText(el.sub, a
-      ? (a.title || a.conversationId.slice(0, 8)) + ' \u00B7 ' + a.activeModel.displayName
-      : (isNew ? 'New session \u00B7 ' + (dm.displayName || 'ready') : 'No active session transcript found yet.'));
+      ? aTitle + ' \u00B7 ' + aModelName
+      : (isError ? errorMsg : (isLoading ? 'Connecting to transcript telemetry\u2026' : (isNew ? 'New session \u00B7 ' + (dm.displayName || 'ready') : 'No active session transcript found yet.'))));
 
     const s = sessionOptions(d, cfg);
     cbSession.setState(s.opts, s.value, s.display);
@@ -737,65 +764,73 @@ function createMonitorView(root, io) {
     cmSetText(el['m-compact'], cmFmtTok(compactTok));
     cmSetText(el['m-ceil'], cmFmtTok(ctxLimit));
     cmSetText(el.remaining, !a
-      ? (isNew ? 'Waiting for first prompt' : 'No session transcript yet')
+      ? (isError ? 'Telemetry unavailable' : (isLoading ? 'Syncing session telemetry\u2026' : (isNew ? 'Waiting for first prompt' : 'No session transcript yet')))
       : (pending ? '~' + cmFmtFull(a.estimatedPendingPromptTokens) + ' est. pending'
-        : (a.overflowTokens > 0 ? 'Overflow +' + cmFmtFull(a.overflowTokens) : cmFmtFull(a.remainingTokens) + ' remaining')));
-    cmSetText(el['compact-foot'], 'Compact @ ' + cmFmtTok(compactTok) + ' (' + (a ? a.compactionPct : 0) + '%)');
+        : (cmNum(a.overflowTokens) > 0 ? 'Overflow +' + cmFmtFull(a.overflowTokens) : cmFmtFull(a.remainingTokens) + ' remaining')));
+    cmSetText(el['compact-foot'], 'Compact @ ' + cmFmtTok(compactTok) + ' (' + (a ? cmNum(a.compactionPct) : 0) + '%)');
 
     cmSetHtml(el.banners, a ? bannerHtml(a) : '');
-    const hist = a && (a.modelHistory || []);
-    el.switches.hidden = !(hist && hist.length > 1);
-    if (hist && hist.length > 1) cmSetText(el.switches, 'Model switches: ' + hist.map((h) => h.displayName).join(' \u2192 '));
+    const hist = a && Array.isArray(a.modelHistory) ? a.modelHistory.filter((h) => h && typeof h === 'object' && h.displayName) : [];
+    el.switches.hidden = !(hist.length > 1);
+    if (hist.length > 1) cmSetText(el.switches, 'Model switches: ' + hist.map((h) => h.displayName).join(' \u2192 '));
 
     el.telemetry.hidden = !a;
     el.empty.hidden = Boolean(a);
     if (!a) {
-      cmSetText(el.empty, isNew ? 'New session ready. Send a prompt to begin telemetry.' : 'No session transcript found yet.');
+      cmSetText(el.empty, isError ? errorMsg : (isLoading ? 'Connecting to transcript telemetry\u2026' : (isNew ? 'New session ready. Send a prompt to begin telemetry.' : 'No session transcript found yet.')));
       cmSetText(el.sid, '');
       el.copy.disabled = true;
     } else {
-      cmSetText(el.compacts, 'Compacts: ' + a.compactionEvents);
-      cmSetHtml(el['compact-line'], 'Next auto-compact <span class="cm-num">@ ' + cmFmtTok(a.compactionLimit) + '</span> (' + cmEsc(CM_SOURCE_LABEL[a.compactionLimitSource] || a.compactionLimitSource) +
+      const compCount = cmNum(a.compactionEvents);
+      cmSetText(el.compacts, 'Compacts: ' + compCount);
+      cmSetHtml(el['compact-line'], 'Next auto-compact <span class="cm-num">@ ' + cmFmtTok(compactTok) + '</span> (' + cmEsc(CM_SOURCE_LABEL[a.compactionLimitSource] || a.compactionLimitSource || 'default') +
         ') \u00B7 <span class="cm-num">~' + cmFmtTok(a.tokensUntilCompaction) + '</span> left');
-      const h = a.compactionHistory || [];
+      const h = Array.isArray(a.compactionHistory) ? a.compactionHistory.filter((c) => c && typeof c === 'object') : [];
       el.hist.hidden = h.length === 0;
       cmSetText(el['hist-sum'], 'History (' + h.length + ')');
-      cmSetHtml(el['hist-list'], h.map((c) => '<li><span>step ' + cmEsc(c.stepIndex) + (timeLabel(c.timestamp) ? ' \u00B7 ' + timeLabel(c.timestamp) : '') + '</span><span>' +
-        (c.preCompactTokens != null ? cmFmtTok(c.preCompactTokens) : '?') + ' \u2192 ' + (c.postCompactTokens != null ? cmFmtTok(c.postCompactTokens) : '?') +
-        ' \u00B7 ' + (c.source === 'checkpoint' ? 'checkpoint' : 'prompt drop') + '</span></li>').join(''));
+      cmSetHtml(el['hist-list'], h.map((c) => {
+        const tl = timeLabel(c.timestamp);
+        return '<li><span>step ' + cmEsc(c.stepIndex) + (tl ? ' \u00B7 ' + cmEsc(tl) : '') + '</span><span>' +
+          (c.preCompactTokens != null ? cmFmtTok(c.preCompactTokens) : '?') + ' \u2192 ' + (c.postCompactTokens != null ? cmFmtTok(c.postCompactTokens) : '?') +
+          ' \u00B7 ' + (c.source === 'checkpoint' ? 'checkpoint' : 'prompt drop') + '</span></li>';
+      }).join(''));
 
-      cmSetText(el.handoffs, a.handoffCount + (a.handoffCount === 1 ? ' switch' : ' switches'));
-      cmSetHtml(el.matrix, (a.handoffMatrix || []).map((t) => {
+      const handoffCount = cmNum(a.handoffCount);
+      cmSetText(el.handoffs, handoffCount + (handoffCount === 1 ? ' switch' : ' switches'));
+      const matrix = Array.isArray(a.handoffMatrix) ? a.handoffMatrix.filter((t) => t && typeof t === 'object') : [];
+      cmSetHtml(el.matrix, matrix.map((t) => {
         const cls = t.status === 'OVERFLOW' ? 'over' : (t.status === 'WARN' ? 'warn' : '');
         const dot = t.status === 'OVERFLOW' ? 'bad' : (t.status === 'WARN' ? 'warn' : 'ok');
         return '<div class="cm-tile ' + cls + '"><div class="cm-tile-n"><i class="cm-dot ' + dot + '"></i>' + cmEsc(t.tierLabel) + ' \u00B7 ' + cmEsc(t.shortLabel || t.label) +
-          '</div><div class="cm-tile-v">' + t.pct + '% \u00B7 ' + (t.status === 'OVERFLOW' ? 'OVER' : cmEsc(t.status)) + '</div></div>';
+          '</div><div class="cm-tile-v">' + cmNum(t.pct) + '% \u00B7 ' + (t.status === 'OVERFLOW' ? 'OVER' : cmEsc(t.status || 'SAFE')) + '</div></div>';
       }).join(''));
 
-      cmSetText(el.turns, a.plannerSteps + (a.plannerSteps === 1 ? ' turn' : ' turns'));
-      const cats = a.categories || [];
-      cmSetHtml(el.stack, cats.filter((c) => c.pct > 0).map((c) => {
+      const plannerSteps = cmNum(a.plannerSteps);
+      cmSetText(el.turns, plannerSteps + (plannerSteps === 1 ? ' turn' : ' turns'));
+      const cats = Array.isArray(a.categories) ? a.categories.filter((c) => c && typeof c === 'object') : [];
+      cmSetHtml(el.stack, cats.filter((c) => cmNum(c.pct) > 0).map((c) => {
         const idx = cats.indexOf(c) % 7;
-        return '<i class="cm-seg cm-s' + idx + '" style="width:' + c.pct + '%" title="' + cmEsc(c.label) + ': ' + cmFmtFull(c.tokens) + ' (' + c.pct + '%)"></i>';
+        const pct = cmNum(c.pct);
+        return '<i class="cm-seg cm-s' + idx + '" style="width:' + cmClamp(pct, 0, 100) + '%" title="' + cmEsc(c.label) + ': ' + cmFmtFull(c.tokens) + ' (' + pct + '%)"></i>';
       }).join(''));
       cmSetHtml(el.cats, cats.map((c, idx) => '<div class="cm-cat"><span class="cm-sw cm-s' + (idx % 7) + '"></span><span>' + cmEsc(c.label) +
-        '</span><span class="cm-num">' + cmFmtTok(c.tokens) + '</span><span class="cm-num cm-dim">' + c.pct + '%</span></div>').join(''));
+        '</span><span class="cm-num">' + cmFmtTok(c.tokens) + '</span><span class="cm-num cm-dim">' + cmNum(c.pct) + '%</span></div>').join(''));
 
       cmSetText(el.logmode, (a.rotatedWindow ? 'Rotated' : 'Full') + ' Log');
-      cmSetText(el['kv-hit'], a.cacheHitRatePct + '%');
+      cmSetText(el['kv-hit'], cmNum(a.cacheHitRatePct) + '%');
       cmSetText(el['kv-cached'], cmFmtTok(a.cacheReadTokens));
       cmSetText(el['kv-fresh'], cmFmtTok(a.inputTokens));
-      cmSetText(el['kv-misses'], String(a.cacheMissCount));
-      cmSetText(el['kv-compacts'], String(a.compactionEvents));
-      cmSetText(el['kv-rewinds'], String(a.rewindEvents || 0));
+      cmSetText(el['kv-misses'], String(cmNum(a.cacheMissCount)));
+      cmSetText(el['kv-compacts'], String(compCount));
+      cmSetText(el['kv-rewinds'], String(cmNum(a.rewindEvents)));
 
       cmSetText(el.offloaded, cmFmtTok(a.offloadedTokens) + ' offloaded');
-      const subs = a.subagents || [];
+      const subs = Array.isArray(a.subagents) ? a.subagents.filter((x) => x && typeof x === 'object') : [];
       cmSetHtml(el.subs, subs.length
         ? subs.map((x) => '<div class="cm-sub-row"><span>' + cmEsc(x.role) + '<span class="cm-dim">(' + cmEsc(x.typeName) + ')</span></span><span class="cm-num">' + cmFmtTok(x.activeTokens) + ' isolated</span></div>').join('')
         : '<div class="cm-line cm-dim">No spawned subagents in this session.</div>');
 
-      cmSetText(el.sid, (a.conversationId || '').slice(0, 8));
+      cmSetText(el.sid, aConvId.slice(0, 8));
       el.copy.disabled = !a.compactSummary;
     }
 
@@ -806,10 +841,10 @@ function createMonitorView(root, io) {
       if (el['warn-range'].value !== String(warn)) el['warn-range'].value = String(warn);
       cmSetText(el['warn-out'], warn + '%');
     }
-    const custom = cfg.customModels || {};
+    const custom = (cfg.customModels && typeof cfg.customModels === 'object' && !Array.isArray(cfg.customModels)) ? cfg.customModels : {};
     const keys = Object.keys(custom);
     cmSetHtml(el['cc-list'], keys.map((k) => {
-      const c = custom[k] || {};
+      const c = (custom[k] && typeof custom[k] === 'object') ? custom[k] : {};
       return '<li><button type="button" class="cm-cc-item" data-key="' + cmEsc(k) + '" title="Edit"><span>' + cmEsc(k) + '</span><span class="cm-num">' +
         (c.contextLimit ? cmFmtTok(c.contextLimit) : '\u2013') + (c.compactionLimit ? ' \u00B7 compact ' + cmFmtTok(c.compactionLimit) : '') +
         '</span></button><button type="button" class="cm-icon-btn" data-key="' + cmEsc(k) + '" data-act="del" aria-label="Remove ' + cmEsc(k) + '" title="Remove">' +
@@ -817,7 +852,7 @@ function createMonitorView(root, io) {
     }).join(''));
     const ccFocused = [el['cc-model'], el['cc-ctx'], el['cc-cmp']].indexOf(active) !== -1;
     if (!ccDirty && !ccFocused) {
-      const entryKey = custom[model.id] ? model.id : (custom[model.displayName] ? model.displayName : '');
+      const entryKey = (model.id && custom[model.id]) ? model.id : ((model.displayName && custom[model.displayName]) ? model.displayName : '');
       const spec = entryKey ? custom[entryKey] : null;
       const nextModel = entryKey || model.id || '';
       const nextCtx = spec && spec.contextLimit ? cmFmtInput(spec.contextLimit) : '';
@@ -834,8 +869,8 @@ function createMonitorView(root, io) {
         tone,
         fillPct,
         label: !a
-          ? '0/' + tier + ' \u00B7 ' + (isNew ? 'Ready' : 'Idle')
-          : (pending ? usedTxt + '/' + tier + ' \u00B7 Pending' : usedTxt + '/' + tier + ' \u00B7 ' + a.usedPct + '%')
+          ? (isError ? 'Ctx \u2014 \u00B7 Error' : (isLoading ? 'Ctx \u2014' : '0/' + tier + ' \u00B7 ' + (isNew ? 'Ready' : 'Idle')))
+          : (pending ? usedTxt + '/' + tier + ' \u00B7 Pending' : usedTxt + '/' + tier + ' \u00B7 ' + cmNum(a.usedPct) + '%')
       });
     }
   }
