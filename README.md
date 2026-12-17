@@ -8,7 +8,7 @@
 
 # Antigravity Context Monitor
 
-**Real-time session Context Window Monitor, auto-compaction (`CHECKPOINT`) guard, `/context`-style 7-category token breakdown, prompt cache telemetry, isolated subagent tracker, and multi-model handoff guard for Google Antigravity Desktop (`v2.1.0`).**
+**Real-time session Context Window Monitor, auto-compaction (`CHECKPOINT`) guard, `/context`-style 7-category token breakdown, prompt cache telemetry, isolated subagent tracker, and multi-model handoff guard for Google Antigravity Desktop (`v2.1.1`).**
 
 Single-loop AI coding CLIs (such as Claude Code) expose a live `/context` meter because every tool output accumulates inside one linear context array. **Google Antigravity Desktop** runs an asynchronous multi-phase architecture — handing off between Planning and Execution models in `Orchestrator` mode, isolating subagent work (`invoke_subagent`) in separate child sessions, and lazy-loading skills and MCP schemas — while hiding raw token counters from the UI.
 
@@ -20,9 +20,9 @@ Under the hood, Antigravity still logs exact model billing/usage counts per turn
 
 ---
 
-## What's New in v2.1.0
+## What's New in v2.1.1
 
-- **Native Windows Auto-Patch Update Toast (`v2.1.0`):** When an official `before-quit-for-update` auto-repatch cycle begins, `src/post-update-repatch.mjs` fires one silent native Windows toast under Antigravity's registered app identity (`Antigravity is updating` / `Re-applying your mods. Antigravity will reopen automatically.`), detached with a bounded timeout so notification failures never delay or block repatching or relaunch (never fires on manual closes, manual launches, or stale-pending skips).
+- **Native Windows Auto-Patch Update Toast (`v2.1.1`):** On an official `before-quit-for-update` auto-repatch cycle, `src/post-update-repatch.mjs` fires one silent native Windows toast under Antigravity's registered app identity (`Antigravity is updating` / `Re-applying your mods. Antigravity will reopen automatically.`) right when closing the fresh post-update stock instance after the installer finishes — or right before patching begins if no fresh instance appears — detached with a bounded timeout so notification failures never delay close, patching, or relaunch (never fires at repatcher start, on manual closes, manual launches, or stale-pending skips).
 
 - **Google Antigravity Desktop `v2.34.0+` Multi-Anchor Patcher (Live-Verified on `v2.40.0`):** Supports `loadHubWindowUrl` (`v2.34.0+`) alongside legacy `void win.loadURL` / `await win.loadURL` hooks, embeds a `SHA-256` payload fingerprint for automatic `--if-needed` upgrades, and guards target attachment with a `WeakSet`.
 - **Auto-Compaction (`CHECKPOINT`) Guard & Rewind Separation:** Accurately distinguishes true Antigravity compaction checkpoints (`# Resuming from a compaction` / `{{ CHECKPOINT }}`) from `# Browser Session Checkpoint` and `step_index` rewind/retry rollbacks, exposing separate `Compacts` (with expandable pre→post history) and `Rewinds` counters alongside adaptive compaction thresholds (`~500k` on `1M`, `840k` on `claude-1m_840k`, `85%` on `200k`/`128k`) and a configurable `compactWarnPct` slider (`30–95%`).
@@ -91,7 +91,7 @@ Future models are automatically discovered from session transcripts and the live
    - Backs up untouched `app.asar` to `app.asar.bak`.
    - Applies or upgrades the titlebar meter (`Alt+C`), syncs the Sidecar plugin to `~/.gemini/config/plugins/context-monitor`, and starts `Antigravity.exe`.
    - Re-running after official Antigravity updates or monitor upgrades automatically re-applies via `SHA-256` payload checks (`--if-needed`).
-   - **Auto-Patch Hook, Native Update Toast & Optional Fallbacks:** Patching registers the mod and embeds an Electron update hook (`before-quit-for-update` / `will-quit`) plus detached background repatcher (`src/post-update-repatch.mjs`) to re-apply mods after Antigravity updates. On `before-quit-for-update`, it emits one silent Windows toast under Antigravity's app identity (`Antigravity is updating` — `Re-applying your mods. Antigravity will reopen automatically.`), bounded and non-blocking so notification errors never stall relaunch, and never shown on manual closes, manual runs, or stale-pending skips. Optional Windows fallback layers (silent launcher shortcuts and an `AtLogon` scheduled task) are **off by default** and enabled only via `Enable-AutoPatch.bat`.
+   - **Auto-Patch Hook, Native Update Toast & Optional Fallbacks:** Patching registers the mod and embeds an Electron update hook (`before-quit-for-update` / `will-quit`) plus detached background repatcher (`src/post-update-repatch.mjs`) to re-apply mods after Antigravity updates. On `before-quit-for-update`, it emits one silent Windows toast under Antigravity's app identity (`Antigravity is updating` — `Re-applying your mods. Antigravity will reopen automatically.`) when closing the freshly-launched stock instance after the installer finishes (or right before patching if none appears), bounded and non-blocking so notification errors never delay close, patching, or relaunch, and never shown at repatcher start, on manual closes, manual runs, or stale-pending skips. Optional Windows fallback layers (silent launcher shortcuts and an `AtLogon` scheduled task) are **off by default** and enabled only via `Enable-AutoPatch.bat`.
    - **Standalone vs. Sibling Mode:** Works completely standalone from a fresh clone with no external parent-folder wrapper needed. If the companion **`antigravity-persian-rtl`** (`antigravity-rtl`) repository is placed beside this folder, all 6 launcher files below automatically discover it and operate on both mods in registry order (RTL first, then Context Monitor) so neither mod is left stale.
 3. Inside Antigravity:
    - Press **`Alt+C`** (`⌥C` on macOS) or click the live meter pill in the top bar; click outside or press **`Escape`** to close.
