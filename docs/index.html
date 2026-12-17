@@ -3,16 +3,16 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Antigravity Context Monitor v2.0 — Real-Time Session Context Window &amp; Compaction Guard</title>
-  <meta name="description" content="Real-time session Context Window Monitor v2.0 for Google Antigravity Desktop: CHECKPOINT auto-compaction guard, 36+ models with auto-discovery, 7-category token breakdown, accessible combobox, and native Light/Dark Sidecar UI.">
+  <title>Antigravity Context Monitor v2.1 — Real-Time Session Context Window &amp; Compaction Guard</title>
+  <meta name="description" content="Real-time session Context Window Monitor v2.1 for Google Antigravity Desktop: CHECKPOINT auto-compaction guard, 36+ models with auto-discovery, 7-category token breakdown, accessible combobox, and native Light/Dark Sidecar UI.">
   <meta name="keywords" content="Antigravity Context Monitor, Google Antigravity context window, Antigravity v2.40.0, Antigravity compaction guard, Antigravity token counter, Gemini 4 Neon context monitor, Claude 5.5 200k context limit, Antigravity Sidecar extension">
   <link rel="canonical" href="https://irdcode.github.io/antigravity-context-monitor/">
   <link rel="alternate" hreflang="en" href="https://irdcode.github.io/antigravity-context-monitor/">
   <link rel="alternate" hreflang="x-default" href="https://irdcode.github.io/antigravity-context-monitor/">
 
   <meta property="og:type" content="website">
-  <meta property="og:title" content="Antigravity Context Monitor v2.0 — Live Context Window &amp; Compaction Telemetry">
-  <meta property="og:description" content="Offline, account-safe Context Window Monitor v2.0 for Google Antigravity Desktop (v2.40.0): exact PLANNER_RESPONSE token counts, CHECKPOINT compaction guard, 36+ models + auto-discovery, Light/Dark sync, and Sidecar UI.">
+  <meta property="og:title" content="Antigravity Context Monitor v2.1 — Live Context Window &amp; Compaction Telemetry">
+  <meta property="og:description" content="Offline, account-safe Context Window Monitor v2.1 for Google Antigravity Desktop (v2.40.0): exact PLANNER_RESPONSE token counts, CHECKPOINT compaction guard, 36+ models + auto-discovery, Light/Dark sync, and Sidecar UI.">
   <meta property="og:url" content="https://irdcode.github.io/antigravity-context-monitor/">
   <meta name="twitter:card" content="summary">
   <meta name="theme-color" content="#050505">
@@ -26,7 +26,7 @@
         "name": "Antigravity Context Monitor",
         "operatingSystem": "Windows 10, Windows 11, macOS, Linux",
         "applicationCategory": "DeveloperApplication",
-        "softwareVersion": "2.0.0",
+        "softwareVersion": "2.1.0",
         "license": "https://github.com/IRDcode/antigravity-context-monitor/blob/main/LICENSE",
         "codeRepository": "https://github.com/IRDcode/antigravity-context-monitor",
         "url": "https://irdcode.github.io/antigravity-context-monitor/",
@@ -50,7 +50,7 @@
           },
           {
             "@type": "Question",
-            "name": "How does v2.0 track auto-compaction and step rewinds without false positives?",
+            "name": "How does v2.1 track auto-compaction and step rewinds without false positives?",
             "acceptedAnswer": {
               "@type": "Answer",
               "text": "The analyzer distinguishes genuine Antigravity CHECKPOINT compaction records from Browser Session Checkpoints and tracks step_index rewind/retry branches separately. It exposes both Compacts (with pre-to-post history) and Rewinds counters, adapts to observed compaction thresholds (~500k on 1M models, 840k on claude-1m_840k, 85% on 200k/128k), and raises configurable Approaching Compact and Compacting Soon alerts."
@@ -294,13 +294,13 @@
     </nav>
 
     <header class="hero">
-      <div class="eyebrow">IRDCODE · GOOGLE ANTIGRAVITY CONTEXT TELEMETRY · V2.0.0</div>
+      <div class="eyebrow">IRDCODE · GOOGLE ANTIGRAVITY CONTEXT TELEMETRY · V2.1.0</div>
       <h1>Real-Time Context Window Monitor for Google Antigravity Desktop</h1>
       <p class="lead">
         Live session token meter, <code>CHECKPOINT</code> auto-compaction guard, 36+ built-in models with auto-discovery, 7-category allocation breakdown, accessible custom combobox, and native Light/Dark sync — powered strictly by passive local transcript reads.
       </p>
       <div class="cta-row">
-        <a class="btn btn-primary" href="https://github.com/IRDcode/antigravity-context-monitor/releases/latest">Download v2.0.0 Release</a>
+        <a class="btn btn-primary" href="https://github.com/IRDcode/antigravity-context-monitor/releases/latest">Download v2.1.0 Release</a>
         <a class="btn" href="https://github.com/IRDcode/antigravity-context-monitor">View Source on GitHub</a>
       </div>
     </header>
@@ -328,7 +328,7 @@
       </section>
 
       <section id="features" aria-labelledby="features-heading">
-        <h2 id="features-heading">v2.0 Architecture, UI &amp; Account Safety</h2>
+        <h2 id="features-heading">v2.1 Architecture, UI &amp; Account Safety</h2>
         <div class="grid-2">
           <article class="card">
             <h3>CHECKPOINT Compaction Guard &amp; Rewinds</h3>
@@ -344,7 +344,7 @@
           </article>
           <article class="card">
             <h3>100% Passive, v2.40.0 Verified &amp; Standalone/Sibling Launchers</h3>
-            <p>Zero network calls, strict <code>127.0.0.1</code> origin lock, sanitized settings, <code>SHA-256</code> auto-upgrade, update hook + background repatcher (optional silent shortcuts / <code>AtLogon</code> task off by default via <code>Enable-AutoPatch.bat</code>), and 6 standalone sibling-aware Windows launcher files.</p>
+            <p>Zero network calls, strict <code>127.0.0.1</code> origin lock, sanitized settings, <code>SHA-256</code> auto-upgrade, update hook + background repatcher with a silent native Windows update toast under Antigravity's identity (optional silent shortcuts / <code>AtLogon</code> task off by default via <code>Enable-AutoPatch.bat</code>), and 6 standalone sibling-aware Windows launcher files.</p>
           </article>
         </div>
         <pre>npm install --omit=dev
@@ -361,7 +361,7 @@ npm run restore                # Revert cleanly to stock Antigravity Desktop</pr
           <p>Unlike single-loop CLI tools, Antigravity splits work across Planning and Execution phases in Orchestrator mode, isolates subagent sessions via <code>invoke_subagent</code>, and lazy-loads skills and MCP schemas. Antigravity still writes exact per-turn token counts and compaction checkpoints to local session <code>transcript.jsonl</code> files, which Antigravity Context Monitor reads passively.</p>
         </div>
         <div class="faq-item">
-          <h3>How does v2.0 track auto-compaction and step rewinds without false positives?</h3>
+          <h3>How does v2.1 track auto-compaction and step rewinds without false positives?</h3>
           <p>The analyzer distinguishes genuine Antigravity <code>CHECKPOINT</code> compaction records from Browser Session Checkpoints and rolls back <code>step_index</code> rewind/retry branches cleanly. It exposes both <code>Compacts</code> (with pre→post history) and <code>Rewinds</code> counters, adapts to observed compaction peaks (<code>~500k</code> on <code>1M</code>, <code>840k</code> on <code>claude-1m_840k</code>, <code>85%</code> on <code>200k</code>/<code>128k</code>), and fires configurable compaction warnings.</p>
         </div>
         <div class="faq-item">
@@ -377,7 +377,7 @@ npm run restore                # Revert cleanly to stock Antigravity Desktop</pr
 
     <footer>
       <span>MIT License · Built by <a href="https://github.com/IRDcode">IRDcode</a></span>
-      <span>v2.0.0 · Live-verified on Google Antigravity Desktop v2.40.0</span>
+      <span>v2.1.0 · Live-verified on Google Antigravity Desktop v2.40.0</span>
     </footer>
   </div>
 </body>

@@ -29,9 +29,9 @@ export const MOD_ORDER = 20;
 function readSelfPackageVersion() {
     try {
         const pkg = JSON.parse(fs.readFileSync(path.resolve(__dirname, '..', 'package.json'), 'utf8'));
-        return typeof pkg.version === 'string' ? pkg.version : '2.0.0';
+        return typeof pkg.version === 'string' ? pkg.version : '2.1.0';
     } catch {
-        return '2.0.0';
+        return '2.1.0';
     }
 }
 
@@ -47,7 +47,7 @@ function getSelfModInfo() {
     };
 }
 
-export const PATCH_MARKER = '/* ANTIGRAVITY CONTEXT MONITOR v2.0 */';
+export const PATCH_MARKER = '/* ANTIGRAVITY CONTEXT MONITOR v2.1 */';
 export const PATCH_END = '/* END ANTIGRAVITY CONTEXT MONITOR */';
 export const ANCHOR = 'void loadHubWindowUrl(win, url, { skipBootstrapMint });';
 export const LEGACY_ANCHOR = 'void win.loadURL(url);';

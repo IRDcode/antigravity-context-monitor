@@ -1,4 +1,4 @@
-/* ANTIGRAVITY CONTEXT MONITOR v2.0 */
+/* ANTIGRAVITY CONTEXT MONITOR v2.1 */
 ((win) => {
     const fs = require('fs');
     const os = require('os');
