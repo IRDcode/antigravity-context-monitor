@@ -24,7 +24,7 @@ Under the hood, Antigravity still logs exact model billing/usage counts per turn
 
 - **Native Windows Auto-Patch Update Toast (`v2.1.1`):** On an official `before-quit-for-update` auto-repatch cycle, `src/post-update-repatch.mjs` fires one silent native Windows toast under Antigravity's registered app identity (`Antigravity is updating` / `Re-applying your mods. Antigravity will reopen automatically.`) right when closing the fresh post-update stock instance after the installer finishes — or right before patching begins if no fresh instance appears — detached with a bounded timeout so notification failures never delay close, patching, or relaunch (never fires at repatcher start, on manual closes, manual launches, or stale-pending skips).
 
-- **Google Antigravity Desktop `v2.34.0+` Multi-Anchor Patcher (Live-Verified on `v2.40.0`):** Supports `loadHubWindowUrl` (`v2.34.0+`) alongside legacy `void win.loadURL` / `await win.loadURL` hooks, embeds a `SHA-256` payload fingerprint for automatic `--if-needed` upgrades, and guards target attachment with a `WeakSet`.
+- **Google Antigravity Desktop `v2.34.0+` Multi-Anchor Patcher (Live-Verified on `v2.41.3`):** Supports `loadHubWindowUrl` (`v2.34.0+`) alongside legacy `void win.loadURL` / `await win.loadURL` hooks, embeds a `SHA-256` payload fingerprint for automatic `--if-needed` upgrades, and guards target attachment with a `WeakSet`.
 - **Auto-Compaction (`CHECKPOINT`) Guard & Rewind Separation:** Accurately distinguishes true Antigravity compaction checkpoints (`# Resuming from a compaction` / `{{ CHECKPOINT }}`) from `# Browser Session Checkpoint` and `step_index` rewind/retry rollbacks, exposing separate `Compacts` (with expandable pre→post history) and `Rewinds` counters alongside adaptive compaction thresholds (`~500k` on `1M`, `840k` on `claude-1m_840k`, `85%` on `200k`/`128k`) and a configurable `compactWarnPct` slider (`30–95%`).
 - **36 Built-In Models + Evergreen Auto-Discovery + Custom Ceilings:** Expanded built-in catalog covering Gemini 4 Neon/Carbon/Hydrogen/Argon, Claude Opus/Sonnet 5.5 (incl. `Max` and dynamic `1M`/`840k`), Gemini 3.x, GPT-OSS 120B/20B, and Orchestrator modes — plus automatic discovery of new models from transcripts and DOM, and an inline `Settings` editor for per-model custom ceilings.
 - **Unified Shared UI Kit with Accessible Custom Combobox:** Replaces all native `<select>` popups (eliminating Windows Electron white dropdown glitches) with a searchable, keyboard-navigable ARIA combobox (`role="combobox"`) that never collapses during background polling, with a clean single-column 380px Titlebar drawer.
@@ -77,7 +77,7 @@ Future models are automatically discovered from session transcripts and the live
 
 ## Requirements
 
-- **Google Antigravity Desktop** (live-verified on **Antigravity Desktop `v2.40.0`**, backwards-compatible with `v2.32.x`–`v2.40.0`, Windows 10/11 x64; CLI resolves standard macOS & Linux paths)
+- **Google Antigravity Desktop** (live-verified on **Antigravity Desktop `v2.41.3`**, backwards-compatible with `v2.32.x`–`v2.41.3`, Windows 10/11 x64; CLI resolves standard macOS & Linux paths)
 - **Node.js `>= 20.0.0`** (`winget install OpenJS.NodeJS.LTS` or [nodejs.org](https://nodejs.org/))
 - First run installs the single dependency (`@electron/asar`) automatically if missing; runtime monitoring is **100% offline**.
 
@@ -161,7 +161,7 @@ Supported flags: `--path "<file_or_dir>"`, `--json`, `--if-needed` (`patch`), `-
 npm test
 ```
 
-Runs `test/patcher.test.mjs` (**31 test suites**), verifying all 36 built-in model ceilings + auto-discovery, `CHECKPOINT` compaction vs `step_index` rewind rollback, `compactWarnPct`, cold-start loading state & `empty_new` / `pending` / corrupt-transcript resilience, spoofed tool-output immunity, Plan/Execute phase transitions, subagent isolation, multi-anchor `v2.34.0`/legacy patching & SHA-256 auto-upgrade, pre-write snapshot rollback, sibling-aware launcher discovery and Node/`@electron/asar` checks, `127.0.0.1` URL origin guards, login-screen hiding, single-drawer mutual exclusion & outside-click/`Escape` close, `module.exports` preservation, auto-patch hook, repatcher lifecycle & Windows update toast semantics, shared UI kit parity (custom ARIA combobox, Light/Dark theme sync, single-column Titlebar drawer), and `.unpacked` preservation on real `app.asar` copies.
+Runs `test/patcher.test.mjs` (**31 tests**), verifying all 36 built-in model ceilings + auto-discovery, `CHECKPOINT` compaction vs `step_index` rewind rollback, `compactWarnPct`, cold-start loading state & `empty_new` / `pending` / corrupt-transcript resilience, spoofed tool-output immunity, Plan/Execute phase transitions, subagent isolation, multi-anchor `v2.34.0`/legacy patching & SHA-256 auto-upgrade, pre-write snapshot rollback, sibling-aware launcher discovery and Node/`@electron/asar` checks, `127.0.0.1` URL origin guards, login-screen hiding, single-drawer mutual exclusion & outside-click/`Escape` close, `module.exports` preservation, auto-patch hook, repatcher lifecycle & Windows update toast semantics, shared UI kit parity (custom ARIA combobox, Light/Dark theme sync, single-column Titlebar drawer), and `.unpacked` preservation on real `app.asar` copies.
 
 ---
 

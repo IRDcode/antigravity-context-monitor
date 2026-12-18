@@ -24,7 +24,7 @@ Google Antigravity は `Orchestrator` モードで Planning / Execution モデ�
 
 - **自動再パッチ時の Windows ネイティブトースト通知（`v2.1.1`）:** `before-quit-for-update` 更新サイクルでインストーラー完了後に起動した新しい純正インスタンスを閉じる瞬間（新しいインスタンスが現れない場合はパッチ適用開始前）に、`src/post-update-repatch.mjs` が Antigravity 自身のアプリ ID で無音トースト（`Antigravity is updating` / `Re-applying your mods. Antigravity will reopen automatically.`）を1回だけ通知します（上限付き待機で終了・再パッチ・再起動を遅延させず、repatcher 開始時・手動終了・手動起動・古い pending スキップ時には表示されません）。
 
-- **Antigravity Desktop `v2.40.0` 実機検証済み（マルチアンカー互換）:** **`v2.40.0`** で実機動作確認済み、`v2.32.x`–`v2.40.0` に対応（`loadHubWindowUrl` および旧 `loadURL` フック）。`SHA-256` ペイロード検証により `--if-needed` で自動アップグレードします。
+- **Antigravity Desktop `v2.41.3` 実機検証済み（マルチアンカー互換）:** **`v2.41.3`** で実機動作確認済み、`v2.32.x`–`v2.41.3` に対応（`loadHubWindowUrl` および旧 `loadURL` フック）。`SHA-256` ペイロード検証により `--if-needed` で自動アップグレードします。
 - **正確な API 実測 + 自動圧縮（`CHECKPOINT`）ガード:** 最新の `PLANNER_RESPONSE`（`input_tokens + cache_read_tokens + output_tokens`）から実使用量を算出。ブラウザチェックポイントや `step_index` 巻き戻し（`Rewinds`）と本物の自動圧縮（`Compacts`・履歴付き）を厳密に区別し、圧縮閾値（`1M` は `~500k`、`claude-1m_840k` は `840k`、`200k`/`128k` は `85%`）と警告スライダー（`30–95%`）を提供します。
 - **36公式モデル内蔵 + 自動検出 + カスタム上限:** `GPT-OSS 120B/20B`（`128k`）、`Claude 5.5`（`200k` / `Max`・動的 `1M`/`840k`）、`Gemini 4 Neon/Carbon/Hydrogen/Argon`、`Gemini 3.x`、各種 `Orchestrator`（`1M`）を収録。将来のモデルもログと UI から自動検出し、設定パネルから個別の上限をカスタマイズできます。
 - **カスタム Combobox・コールドスタート読み込み表示・Light/Dark 同期・ログイン保護:** ネイティブ `<select>` を廃止し検索可能な ARIA Combobox を採用。Antigravity 本体の Light / Dark テーマへ自動追従し、コールドスタート時は偽のゼロではなく読み込み状態（`Ctx —` / `Syncing…`）を表示し、本物の新規チャットのみ `0 / <tier> · Ready` を表示します。ログイン画面では自動非表示になり、同時に開くドロワーは1つのみで、外側クリックまたは `Escape` で閉じます。

@@ -87,9 +87,9 @@
     <rect width="468" height="284" rx="12" fill="url(#surfaceGrad)" stroke="#1E1E22" stroke-width="1"/>
     <text x="442" y="40" text-anchor="end" class="mono" font-size="22" font-weight="700" fill="#F5F5F5">03</text>
     <text x="404" y="39" text-anchor="start" class="rtl" font-size="18.5" font-weight="700" fill="#E4E4E7">چرخه ایمن و بازگشت فوری</text>
-    <text x="442" y="66" text-anchor="end" class="mono" font-size="11.5" fill="#63636B">SAFE ASAR LIFECYCLE · V2.40</text>
+    <text x="442" y="66" text-anchor="end" class="mono" font-size="11.5" fill="#63636B">SAFE ASAR LIFECYCLE · V2.41</text>
     <line x1="26" y1="88" x2="442" y2="88" stroke="#161619" stroke-width="1"/>
-    <rect x="434" y="139" width="4" height="4" fill="#71717A"/><text x="424" y="148" text-anchor="start" class="rtl" font-size="16" fill="#D4D4D8">پشتیبانی چندقلابی برای نسخه ۲.۴۰ و قبل‌تر</text><rect x="434" y="173" width="4" height="4" fill="#71717A"/><text x="424" y="182" text-anchor="start" class="rtl" font-size="16" fill="#D4D4D8">ارتقای خودکار با بررسی اثرانگشت کد</text><rect x="434" y="207" width="4" height="4" fill="#71717A"/><text x="424" y="216" text-anchor="start" class="rtl" font-size="16" fill="#D4D4D8">قفل مبدأ محلی بدون هیچ تماس شبکه‌ای</text><rect x="434" y="241" width="4" height="4" fill="#71717A"/><text x="424" y="250" text-anchor="start" class="rtl" font-size="16" fill="#D4D4D8">بازگشت کامل با نسخه پشتیبان دست‌نخورده</text>
+    <rect x="434" y="139" width="4" height="4" fill="#71717A"/><text x="424" y="148" text-anchor="start" class="rtl" font-size="16" fill="#D4D4D8">پشتیبانی چندقلابی برای نسخه ۲.۴۱ و قبل‌تر</text><rect x="434" y="173" width="4" height="4" fill="#71717A"/><text x="424" y="182" text-anchor="start" class="rtl" font-size="16" fill="#D4D4D8">ارتقای خودکار با بررسی اثرانگشت کد</text><rect x="434" y="207" width="4" height="4" fill="#71717A"/><text x="424" y="216" text-anchor="start" class="rtl" font-size="16" fill="#D4D4D8">قفل مبدأ محلی بدون هیچ تماس شبکه‌ای</text><rect x="434" y="241" width="4" height="4" fill="#71717A"/><text x="424" y="250" text-anchor="start" class="rtl" font-size="16" fill="#D4D4D8">بازگشت کامل با نسخه پشتیبان دست‌نخورده</text>
   </g>
 
   <line x1="64" y1="404" x2="1536" y2="404" stroke="#161616" stroke-width="1"/>

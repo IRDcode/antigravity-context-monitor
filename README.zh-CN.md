@@ -24,7 +24,7 @@
 
 - **自动更新重补丁 Windows 原生 Toast 通知（`v2.1.1`）：** 在 `before-quit-for-update` 更新周期中，当安装器结束后关闭新启动的原版实例的瞬间（若未出现新实例则在开始打补丁前），`src/post-update-repatch.mjs` 使用 Antigravity 自身已注册的应用身份发送一条静音原生 Windows 通知（`Antigravity is updating` / `Re-applying your mods. Antigravity will reopen automatically.`），采用有界分离等待，通知失败或超时绝不延迟关闭、重补丁与自动重启（repatcher 启动时、手动关闭、手动启动或跳过旧版 pending 时不触发）。
 
-- **已在 Antigravity Desktop `v2.40.0` 实机验证（多锚点兼容）：** 实机验证适配 **`v2.40.0`** 并向后兼容 `v2.32.x`–`v2.40.0`（优先挂钩 `v2.34.0+` 的 `loadHubWindowUrl` 并兼容旧 `loadURL`），内置 `SHA-256` 载荷指纹校验以支持 `--if-needed` 自动平滑升级。
+- **已在 Antigravity Desktop `v2.41.3` 实机验证（多锚点兼容）：** 实机验证适配 **`v2.41.3`** 并向后兼容 `v2.32.x`–`v2.41.3`（优先挂钩 `v2.34.0+` 的 `loadHubWindowUrl` 并兼容旧 `loadURL`），内置 `SHA-256` 载荷指纹校验以支持 `--if-needed` 自动平滑升级。
 - **真实 API Token 计数 + 自动压缩守卫（`CHECKPOINT`）：** 直接读取最新 `PLANNER_RESPONSE` 的 `input_tokens + cache_read_tokens + output_tokens`；精准区分真实会话压缩与浏览器检查点，独立统计 `Compacts`（含压缩前后历史）与 `Rewinds`（`step_index` 回退重试），支持自适应压缩阈值（`1M` 默认 `~500k`、`claude-1m_840k` 为 `840k`、`200k`/`128k` 为 `85%`）与可调告警比例（`30–95%`）。
 - **内置 36 个官方模型 + 未来模型自动发现 + 自定义上限：**
   - **GPT-OSS（`128k` 上限 / `80k` 注意力甜点）：** `gpt-oss-120b-medium`、`gpt-oss-20b`
@@ -60,7 +60,7 @@ node src/patcher.mjs autopatch status
 node src/patcher.mjs autopatch enable   # 启用可选的静默快捷方式备用层（可选 --with-logon-task）
 node src/patcher.mjs autopatch disable  # 禁用可选的静默快捷方式与 AtLogon 任务
 npm run restore                # 安全还原 app.asar
-npm test                       # 运行完整 31 组测试套件
+npm test                       # 运行完整 31 项自动测试
 ```
 
 ## 开源许可
