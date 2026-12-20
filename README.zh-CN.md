@@ -65,4 +65,4 @@ npm test                       # 运行完整 31 项自动测试
 
 ## 开源许可
 
-基于 **MIT License** 开源 — 详见 [LICENSE](LICENSE) 与 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
+基于 **GPL-3.0-only** 开源，并附加署名条款（`Copyright (c) 2026 Kiarash Javanbakht (IRDcode)`）。任何副本和修改版本都必须以相同许可证保持开源、保留 [NOTICE](NOTICE) 文件与作者署名、标明已修改，且不得以本项目名称作为自己的名称。详见 [LICENSE](LICENSE)、[NOTICE](NOTICE) 与 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。

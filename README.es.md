@@ -57,4 +57,4 @@ npm test                       # Ejecuta las 31 pruebas automatizadas
 
 ## Licencia
 
-**MIT License** — Ver [LICENSE](LICENSE) y [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+**GPL-3.0-only** con términos adicionales de atribución — `Copyright (c) 2026 Kiarash Javanbakht (IRDcode)`. Toda copia y toda versión modificada debe seguir siendo código abierto bajo la misma licencia, conservar el archivo [NOTICE](NOTICE) y el crédito del autor, indicar que fue modificada y no usar el nombre del proyecto como propio. Ver [LICENSE](LICENSE), [NOTICE](NOTICE) y [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

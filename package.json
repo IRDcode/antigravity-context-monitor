@@ -20,7 +20,7 @@
     "type": "git",
     "url": "git+https://github.com/IRDcode/antigravity-context-monitor.git"
   },
-  "license": "MIT",
+  "license": "GPL-3.0-only",
   "engines": {
     "node": ">=20.0.0"
   },

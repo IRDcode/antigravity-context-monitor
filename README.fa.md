@@ -108,6 +108,6 @@ npm test                       # اجرای کامل ۳۱ تست خودکار
 
 ## لایسنس
 
-منتشرشده تحت **لایسنس MIT** (`Copyright (c) 2026 Kiarash Javanbakht (IRDcode)`) — جزئیات در [LICENSE](LICENSE) و [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+این پروژه تحت لایسنس **GPL-3.0-only** همراه با شرایط اضافه برای حفظ نام نویسنده منتشر شده است (`Copyright (c) 2026 Kiarash Javanbakht (IRDcode)`). استفاده، مطالعه، تغییر و انتشار آزاد است، اما هر نسخه و هر نسخه‌ی تغییریافته باید با همین لایسنس متن‌باز بماند، فایل [NOTICE](NOTICE) و نام نویسنده را حفظ کند، تغییریافته بودنش مشخص باشد و از نام پروژه به‌عنوان نام خودش استفاده نکند. جزئیات در [LICENSE](LICENSE) و [NOTICE](NOTICE) و [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
 </div>

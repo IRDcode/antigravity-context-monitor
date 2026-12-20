@@ -167,4 +167,4 @@ Runs `test/patcher.test.mjs` (**31 tests**), verifying all 36 built-in model cei
 
 ## License
 
-MIT — `Copyright (c) 2026 Kiarash Javanbakht (IRDcode)`. See [LICENSE](LICENSE) and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+This project is licensed under **GPL-3.0-only** with additional attribution terms — `Copyright (c) 2026 Kiarash Javanbakht (IRDcode)`. You may use, study, modify, and share it, but every copy and every modified version must stay open source under the same license, keep the [NOTICE](NOTICE) file and the author credit, be marked as modified, and not use the project's name as its own. See [LICENSE](LICENSE) and [NOTICE](NOTICE) and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

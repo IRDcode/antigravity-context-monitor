@@ -57,4 +57,4 @@ npm test                       # 全31自動テストの実行
 
 ## ライセンス
 
-**MIT License** — [LICENSE](LICENSE) および [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) を参照してください。
+**GPL-3.0-only**（作者表示に関する追加条項付き）— `Copyright (c) 2026 Kiarash Javanbakht (IRDcode)`。すべての複製物および改変版は同じライセンスでオープンソースのまま公開し、[NOTICE](NOTICE) ファイルと作者表示を保持し、改変したことを明示し、本プロジェクトの名称を自らの名称として使用してはなりません。[LICENSE](LICENSE)、[NOTICE](NOTICE)、[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) を参照してください。
